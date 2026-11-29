@@ -1330,11 +1330,11 @@ export function DocumentsManager() {
                         </div>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <h3 className="text-[clamp(1rem,1.8vw,1.2rem)] font-extrabold font-mono text-gray-900 dark:text-zinc-100 truncate">
+                            <h3 className="text-[clamp(0.9rem,1.6vw,1.2rem)] font-extrabold font-mono text-gray-900 dark:text-zinc-100 truncate">
                               {card.title}
                             </h3>
                           </div>
-                          <p className="text-xs text-gray-500 dark:text-zinc-400 truncate">{card.subtitle}</p>
+                          <p className="text-[clamp(0.65rem,0.95vw,0.75rem)] text-gray-500 dark:text-zinc-400 truncate">{card.subtitle}</p>
                         </div>
                       </div>
 

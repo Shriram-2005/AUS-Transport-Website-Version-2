@@ -685,23 +685,23 @@ export function DriverManager() {
                 <div className="flex items-center justify-between gap-2 pr-9 sm:pr-0">
                   {/* 1. Driver Name */}
                   <div className="space-y-0.5 sm:space-y-1 min-w-0 flex-1">
-                    <span className="text-xs uppercase font-bold tracking-wider text-gray-400 dark:text-zinc-500">
+                    <span className="text-[clamp(0.6rem,0.9vw,0.75rem)] uppercase font-bold tracking-wider text-gray-400 dark:text-zinc-500 block">
                       Driver Name
                     </span>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
                       <div className="flex items-center gap-1 shrink-0" title={isReorderMode ? 'Drag to reorder card' : undefined}>
                         {isReorderMode && (
                           <GripVertical className="w-4 h-4 text-blue-500 cursor-grab active:cursor-grabbing shrink-0" />
                         )}
-                        <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
-                          <User className="w-5 h-5" />
+                        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+                          <User className="w-4 h-4 sm:w-5 sm:h-5" />
                         </div>
                       </div>
-                      <div>
-                        <h3 className="text-[clamp(1rem,1.8vw,1.25rem)] font-extrabold font-mono text-gray-900 dark:text-zinc-100 tracking-tight truncate">
+                      <div className="min-w-0">
+                        <h3 className="text-[clamp(0.9rem,1.6vw,1.2rem)] font-extrabold font-mono text-gray-900 dark:text-zinc-100 tracking-tight truncate">
                           {driver.name}
                         </h3>
-                        <p className="text-xs font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                        <p className="text-[clamp(0.65rem,0.95vw,0.75rem)] font-mono font-semibold text-emerald-700 dark:text-emerald-400 truncate">
                           Rate: ₹{Number(driver.ratePerKm || 0).toFixed(2)} / KM
                         </p>
                       </div>
@@ -710,15 +710,15 @@ export function DriverManager() {
 
                   {/* 2. Total KMs & Salary Summary */}
                   <div className="text-right sm:pr-2 space-y-0.5 sm:space-y-1 shrink-0">
-                    <span className="text-xs uppercase font-bold tracking-wider text-gray-400 dark:text-zinc-500">
+                    <span className="text-[clamp(0.6rem,0.9vw,0.75rem)] uppercase font-bold tracking-wider text-gray-400 dark:text-zinc-500 block">
                       Total Salary
                     </span>
                     <div className="flex items-baseline justify-end gap-1 font-mono">
-                      <span className="text-[clamp(1.15rem,2vw,1.5rem)] font-black text-gray-900 dark:text-zinc-100 tracking-tight">
+                      <span className="text-[clamp(0.95rem,1.9vw,1.45rem)] font-black text-gray-900 dark:text-zinc-100 tracking-tight">
                         ₹{Math.round(totalStats.totalSalary).toLocaleString('en-IN')}
                       </span>
                     </div>
-                    <p className="text-xs font-mono font-medium text-gray-500 dark:text-zinc-400">
+                    <p className="text-[clamp(0.6rem,0.9vw,0.75rem)] font-mono font-medium text-gray-500 dark:text-zinc-400">
                       {totalStats.totalKm.toLocaleString('en-IN')} KM ({totalStats.tripCount} {totalStats.tripCount === 1 ? 'trip' : 'trips'})
                     </p>
                   </div>
@@ -858,7 +858,7 @@ export function DriverManager() {
                   </div>
 
                   <div className="overflow-x-auto rounded-xl border border-gray-200/80 dark:border-zinc-800 bg-gray-50/60 dark:bg-zinc-800/30">
-                    <table className="w-full text-xs">
+                    <table className="w-full text-[clamp(0.65rem,1vw,0.75rem)]">
                       <thead>
                         <tr className="border-b border-gray-200/80 dark:border-zinc-800 text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400 bg-gray-100/70 dark:bg-zinc-800/60">
                           <th className="py-2.5 px-3.5 text-left font-semibold">Month</th>

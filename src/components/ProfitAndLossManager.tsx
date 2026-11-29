@@ -726,22 +726,22 @@ export function ProfitAndLossManager() {
                 <div className="flex items-center justify-between gap-2 pr-9 sm:pr-0">
                   {/* 1. Vehicle Number */}
                   <div className="space-y-0.5 sm:space-y-1 min-w-0 flex-1">
-                    <span className="text-xs uppercase font-bold tracking-wider text-gray-400 dark:text-zinc-500">
+                    <span className="text-[clamp(0.6rem,0.9vw,0.75rem)] uppercase font-bold tracking-wider text-gray-400 dark:text-zinc-500 block">
                       Vehicle Registration
                     </span>
-                    <div className="flex items-center gap-2.5">
-                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0 border ${
                         isProfit
                           ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-900 text-emerald-600 dark:text-emerald-400'
                           : 'bg-red-50 dark:bg-red-950/60 border-red-200 dark:border-red-900 text-red-600 dark:text-red-400'
                       }`}>
-                        <Truck className="w-5 h-5" />
+                        <Truck className="w-4 h-4 sm:w-5 sm:h-5" />
                       </div>
                       <div className="min-w-0">
-                        <h3 className="text-[clamp(1rem,1.8vw,1.25rem)] font-extrabold font-mono text-gray-900 dark:text-zinc-100 tracking-tight truncate">
+                        <h3 className="text-[clamp(0.9rem,1.6vw,1.2rem)] font-extrabold font-mono text-gray-900 dark:text-zinc-100 tracking-tight truncate">
                           {pnl.vehicleNumber}
                         </h3>
-                        <p className="text-xs font-semibold text-gray-500 dark:text-zinc-400 truncate">
+                        <p className="text-[clamp(0.65rem,0.95vw,0.75rem)] font-semibold text-gray-500 dark:text-zinc-400 truncate">
                           {pnl.tripCount} {pnl.tripCount === 1 ? 'trip' : 'trips'} ({pnl.totalKm.toLocaleString('en-IN')} KM ran)
                         </p>
                       </div>
@@ -750,11 +750,11 @@ export function ProfitAndLossManager() {
 
                   {/* 2. Net Profit / Loss Number */}
                   <div className="text-right sm:pr-2 space-y-0.5 sm:space-y-1 shrink-0">
-                    <span className="text-xs uppercase font-bold tracking-wider text-gray-400 dark:text-zinc-500">
+                    <span className="text-[clamp(0.6rem,0.9vw,0.75rem)] uppercase font-bold tracking-wider text-gray-400 dark:text-zinc-500 block">
                       Net {isProfit ? 'Profit' : 'Loss'}
                     </span>
                     <div className="flex items-baseline justify-end gap-1 font-mono">
-                      <span className={`text-[clamp(1.15rem,2vw,1.5rem)] font-black tracking-tight ${isProfit ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+                      <span className={`text-[clamp(0.95rem,1.9vw,1.45rem)] font-black tracking-tight ${isProfit ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
                         {isProfit ? '+' : ''}Rs.{pnl.netProfit.toLocaleString('en-IN')}
                       </span>
                     </div>
@@ -858,7 +858,7 @@ export function ProfitAndLossManager() {
                   </div>
 
                   <div className="overflow-x-auto rounded-xl border border-gray-200/80 dark:border-zinc-800 bg-gray-50/60 dark:bg-zinc-800/30">
-                    <table className="w-full text-xs">
+                    <table className="w-full text-[clamp(0.65rem,1vw,0.75rem)]">
                       <thead>
                         <tr className="border-b border-gray-200/80 dark:border-zinc-800 text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400 bg-gray-100/70 dark:bg-zinc-800/60">
                           <th className="py-2.5 px-3 text-left font-semibold">Month</th>
