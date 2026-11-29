@@ -1314,7 +1314,7 @@ export function DocumentsManager() {
                     }`}
                   >
                     {/* Card Top */}
-                    <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start justify-between gap-2 pr-8 sm:pr-0">
                       <div className="flex items-center gap-2 min-w-0">
                         {isReorderMode && (
                           <GripVertical className="w-4 h-4 text-blue-500 cursor-grab active:cursor-grabbing shrink-0" />
@@ -1338,7 +1338,7 @@ export function DocumentsManager() {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <div className="absolute top-3 right-3 sm:static flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
                         {isReorderMode && (
                           <div className="flex items-center gap-0.5 bg-gray-100 dark:bg-zinc-800 p-1 rounded-xl border border-gray-200 dark:border-zinc-700">
                             <button
@@ -1367,9 +1367,9 @@ export function DocumentsManager() {
                             onClick={() =>
                               setActiveCardMenuKey(activeCardMenuKey === card.folderKey ? null : card.folderKey)
                             }
-                            className="w-8 h-8 rounded-xl border border-gray-200 dark:border-zinc-800 bg-white dark:bg-zinc-800 hover:bg-gray-100 dark:hover:bg-zinc-700 text-gray-600 dark:text-zinc-300 flex items-center justify-center cursor-pointer"
+                            className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl border border-gray-200 dark:border-zinc-800 bg-white dark:bg-zinc-800 hover:bg-gray-100 dark:hover:bg-zinc-700 text-gray-600 dark:text-zinc-300 flex items-center justify-center cursor-pointer"
                           >
-                            <MoreVertical className="w-4 h-4" />
+                            <MoreVertical className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                           </button>
 
                           {activeCardMenuKey === card.folderKey && (

@@ -749,7 +749,7 @@ export function ProfitAndLossManager() {
                   </div>
 
                   {/* 2. Net Profit / Loss Number */}
-                  <div className="text-right pr-3 space-y-1">
+                  <div className="text-right sm:pr-2 space-y-1">
                     <span className="text-xs uppercase font-bold tracking-wider text-gray-400 dark:text-zinc-500">
                       Net {isProfit ? 'Profit' : 'Loss'}
                     </span>
@@ -768,7 +768,7 @@ export function ProfitAndLossManager() {
                   </div>
 
                   {/* 3. 3-Dot Menu Options */}
-                  <div className="relative pnl-action-menu shrink-0">
+                  <div className="absolute top-3 right-3 sm:static pnl-action-menu shrink-0">
                     <button
                       type="button"
                       onClick={(e) => {
@@ -776,9 +776,9 @@ export function ProfitAndLossManager() {
                         setActiveMenuId(activeMenuId === pnl.vehicleNumber ? null : pnl.vehicleNumber);
                       }}
                       title="P&L Operations"
-                      className="w-9 h-9 rounded-xl border border-gray-200 dark:border-zinc-800 bg-white dark:bg-zinc-800/80 hover:bg-gray-100 dark:hover:bg-zinc-700/80 text-gray-700 dark:text-zinc-300 flex items-center justify-center transition-all cursor-pointer shadow-2xs"
+                      className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl border border-gray-200 dark:border-zinc-800 bg-white dark:bg-zinc-800/80 hover:bg-gray-100 dark:hover:bg-zinc-700/80 text-gray-700 dark:text-zinc-300 flex items-center justify-center transition-all cursor-pointer shadow-2xs"
                     >
-                      <MoreVertical className="w-4 h-4" />
+                      <MoreVertical className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     </button>
 
                     {/* Dropdown Menu */}

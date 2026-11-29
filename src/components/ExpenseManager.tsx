@@ -1058,7 +1058,7 @@ export function ExpenseManager() {
               }`}
             >
               {/* Top Section: Vehicle / Account Name, Expense Cost, and 3-Dot Menu */}
-              <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2.5 pr-8 sm:pr-0">
                 {/* 1. Account Name */}
                 <div className="space-y-1 min-w-0">
                   <span className="text-[clamp(0.65rem,0.9vw,0.75rem)] uppercase font-bold tracking-wider text-gray-400 dark:text-zinc-500">
@@ -1089,7 +1089,7 @@ export function ExpenseManager() {
                 </div>
 
                 {/* 2. Total Expense Cost Summary */}
-                <div className="text-right pr-3 space-y-1">
+                <div className="text-right sm:pr-2 space-y-1">
                   <span className="text-xs uppercase font-bold tracking-wider text-gray-400 dark:text-zinc-500">
                     Total Expenses
                   </span>
@@ -1104,7 +1104,7 @@ export function ExpenseManager() {
                 </div>
 
                 {/* 3. Action Menu & Quick Reorder Controls */}
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="absolute top-3 right-3 sm:static flex items-center gap-1.5 shrink-0">
                   {isReorderMode && (
                     <div className="flex items-center gap-0.5 bg-gray-100 dark:bg-zinc-800 p-1 rounded-xl border border-gray-200 dark:border-zinc-700">
                       <button
@@ -1145,9 +1145,9 @@ export function ExpenseManager() {
                         setActiveMenuId(activeMenuId === account.id ? null : account.id);
                       }}
                       title="Expense Operations"
-                      className="w-9 h-9 rounded-xl border border-gray-200 dark:border-zinc-800 bg-white dark:bg-zinc-800/80 hover:bg-gray-100 dark:hover:bg-zinc-700/80 text-gray-700 dark:text-zinc-300 flex items-center justify-center transition-all cursor-pointer shadow-2xs"
+                      className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl border border-gray-200 dark:border-zinc-800 bg-white dark:bg-zinc-800/80 hover:bg-gray-100 dark:hover:bg-zinc-700/80 text-gray-700 dark:text-zinc-300 flex items-center justify-center transition-all cursor-pointer shadow-2xs"
                     >
-                      <MoreVertical className="w-4 h-4" />
+                      <MoreVertical className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     </button>
 
                     {/* Dropdown Menu */}
@@ -1258,7 +1258,7 @@ export function ExpenseManager() {
                         <th className="py-2.5 px-2.5 text-left font-semibold">Ref #</th>
                         <th className="py-2.5 px-3 text-left font-semibold">Category / Details</th>
                         <th className="py-2.5 px-3 text-right font-semibold">Amount (Rs)</th>
-                        <th className="py-2.5 px-2 text-center font-semibold w-10">Actions</th>
+                        <th className="py-2 sm:py-2.5 px-1 sm:px-2 text-center font-semibold w-7 sm:w-10">Act</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100 dark:divide-zinc-800/60">
@@ -1295,18 +1295,18 @@ export function ExpenseManager() {
                             <td className="py-2.5 px-3 text-right font-mono font-bold text-gray-900 dark:text-zinc-100 text-xs">
                               Rs.{Math.round(entry.amount).toLocaleString('en-IN')}
                             </td>
-                            <td className="py-2 px-2 text-center">
+                            <td className="py-1.5 sm:py-2 px-1 sm:px-2 text-center">
                               <button
                                 type="button"
                                 onClick={(e) => handleToggleEntryMenu(e, entry)}
                                 title="Expense Entry Options"
-                                className={`p-1 rounded-md transition-colors cursor-pointer inline-flex items-center justify-center ${
+                                className={`p-0.5 sm:p-1 rounded-md transition-colors cursor-pointer inline-flex items-center justify-center ${
                                   activeEntryMenu?.entry.id === entry.id
                                     ? 'bg-blue-600 text-white shadow-sm'
                                     : 'text-gray-400 hover:text-gray-700 dark:hover:text-zinc-200 hover:bg-gray-200/70 dark:hover:bg-zinc-700/60'
                                 }`}
                               >
-                                <MoreVertical className="w-3.5 h-3.5" />
+                                <MoreVertical className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                               </button>
                             </td>
                           </tr>
