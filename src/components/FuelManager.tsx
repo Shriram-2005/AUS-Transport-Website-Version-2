@@ -1233,9 +1233,9 @@ export function FuelManager() {
                 }`}
               >
                 {/* Top Section: Vehicle Number, Fuel Cost, and 3-Dot Menu */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pr-8 sm:pr-0">
+                <div className="flex items-center justify-between gap-2 pr-9 sm:pr-0">
                   {/* 1. Vehicle Number */}
-                  <div className="space-y-1">
+                  <div className="space-y-0.5 sm:space-y-1 min-w-0 flex-1">
                     <span className="text-xs uppercase font-bold tracking-wider text-gray-400 dark:text-zinc-500">
                       Vehicle Number
                     </span>
@@ -1260,7 +1260,7 @@ export function FuelManager() {
                   </div>
 
                   {/* 2. Total Fuel Cost Summary */}
-                  <div className="text-right sm:pr-2 space-y-1">
+                  <div className="text-right sm:pr-2 space-y-0.5 sm:space-y-1 shrink-0">
                     <span className="text-xs uppercase font-bold tracking-wider text-gray-400 dark:text-zinc-500">
                       Total Fuel Cost
                     </span>

@@ -723,9 +723,9 @@ export function ProfitAndLossManager() {
                 className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-2xl p-3.5 sm:p-5 shadow-xs hover:border-gray-300 dark:hover:border-zinc-700 transition-all flex flex-col justify-between relative group min-w-0"
               >
                 {/* Top Section: Vehicle Number, Net Profit/Loss, and 3-Dot Menu */}
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2 pr-9 sm:pr-0">
                   {/* 1. Vehicle Number */}
-                  <div className="space-y-1">
+                  <div className="space-y-0.5 sm:space-y-1 min-w-0 flex-1">
                     <span className="text-xs uppercase font-bold tracking-wider text-gray-400 dark:text-zinc-500">
                       Vehicle Registration
                     </span>
@@ -737,11 +737,11 @@ export function ProfitAndLossManager() {
                       }`}>
                         <Truck className="w-5 h-5" />
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <h3 className="text-[clamp(1rem,1.8vw,1.25rem)] font-extrabold font-mono text-gray-900 dark:text-zinc-100 tracking-tight truncate">
                           {pnl.vehicleNumber}
                         </h3>
-                        <p className="text-xs font-semibold text-gray-500 dark:text-zinc-400">
+                        <p className="text-xs font-semibold text-gray-500 dark:text-zinc-400 truncate">
                           {pnl.tripCount} {pnl.tripCount === 1 ? 'trip' : 'trips'} ({pnl.totalKm.toLocaleString('en-IN')} KM ran)
                         </p>
                       </div>
@@ -749,7 +749,7 @@ export function ProfitAndLossManager() {
                   </div>
 
                   {/* 2. Net Profit / Loss Number */}
-                  <div className="text-right sm:pr-2 space-y-1">
+                  <div className="text-right sm:pr-2 space-y-0.5 sm:space-y-1 shrink-0">
                     <span className="text-xs uppercase font-bold tracking-wider text-gray-400 dark:text-zinc-500">
                       Net {isProfit ? 'Profit' : 'Loss'}
                     </span>

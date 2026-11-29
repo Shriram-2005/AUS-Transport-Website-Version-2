@@ -1058,9 +1058,9 @@ export function ExpenseManager() {
               }`}
             >
               {/* Top Section: Vehicle / Account Name, Expense Cost, and 3-Dot Menu */}
-              <div className="flex flex-wrap items-center justify-between gap-2.5 pr-8 sm:pr-0">
+              <div className="flex items-center justify-between gap-2 pr-9 sm:pr-0">
                 {/* 1. Account Name */}
-                <div className="space-y-1 min-w-0">
+                <div className="space-y-0.5 sm:space-y-1 min-w-0 flex-1">
                   <span className="text-[clamp(0.65rem,0.9vw,0.75rem)] uppercase font-bold tracking-wider text-gray-400 dark:text-zinc-500">
                     {account.isGeneral ? 'General Account' : 'Vehicle Number'}
                   </span>
@@ -1089,7 +1089,7 @@ export function ExpenseManager() {
                 </div>
 
                 {/* 2. Total Expense Cost Summary */}
-                <div className="text-right sm:pr-2 space-y-1">
+                <div className="text-right sm:pr-2 space-y-0.5 sm:space-y-1 shrink-0">
                   <span className="text-xs uppercase font-bold tracking-wider text-gray-400 dark:text-zinc-500">
                     Total Expenses
                   </span>
@@ -1253,7 +1253,7 @@ export function ExpenseManager() {
                 <div className="overflow-x-auto rounded-xl border border-gray-200/80 dark:border-zinc-800 bg-gray-50/60 dark:bg-zinc-800/30">
                   <table className="w-full text-[11px] sm:text-xs">
                     <thead>
-                      <tr className="border-b border-gray-200/80 dark:border-zinc-800 text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400 bg-gray-100/70 dark:bg-zinc-800/60">
+                      <tr className="border-b border-gray-200/80 dark:border-zinc-800 text-[10px] sm:text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400 bg-gray-100/70 dark:bg-zinc-800/60 whitespace-nowrap">
                         <th className="py-2.5 px-3 text-left font-semibold">Date</th>
                         <th className="py-2.5 px-2.5 text-left font-semibold">Ref #</th>
                         <th className="py-2.5 px-3 text-left font-semibold">Category / Details</th>
