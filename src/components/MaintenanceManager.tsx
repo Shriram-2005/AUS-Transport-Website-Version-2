@@ -1009,12 +1009,17 @@ export function MaintenanceManager() {
             return (
               <div
                 key={vehicle.id}
-                draggable={true}
+                draggable={isReorderMode}
                 onDragStart={(e) => {
+                  if (!isReorderMode) {
+                    e.preventDefault();
+                    return;
+                  }
                   e.dataTransfer.setData('text/plain', vehicle.registrationNumber);
                   setDraggedCardId(vehicle.registrationNumber);
                 }}
                 onDragOver={(e) => {
+                  if (!isReorderMode) return;
                   e.preventDefault();
                   if (draggedCardId && draggedCardId !== vehicle.registrationNumber) {
                     setDragOverCardId(vehicle.registrationNumber);
@@ -1026,6 +1031,7 @@ export function MaintenanceManager() {
                   }
                 }}
                 onDrop={(e) => {
+                  if (!isReorderMode) return;
                   e.preventDefault();
                   const sourceId = e.dataTransfer.getData('text/plain') || draggedCardId;
                   const targetId = vehicle.registrationNumber;
@@ -1051,8 +1057,10 @@ export function MaintenanceManager() {
                       Vehicle Number
                     </span>
                     <div className="flex items-center gap-2">
-                      <div className="flex items-center gap-1 shrink-0" title="Drag to reorder card">
-                        <GripVertical className="w-4 h-4 text-gray-300 group-hover:text-gray-500 dark:text-zinc-600 dark:group-hover:text-zinc-400 cursor-grab active:cursor-grabbing shrink-0" />
+                      <div className="flex items-center gap-1 shrink-0" title={isReorderMode ? 'Drag to reorder card' : undefined}>
+                        {isReorderMode && (
+                          <GripVertical className="w-4 h-4 text-blue-500 cursor-grab active:cursor-grabbing shrink-0" />
+                        )}
                         <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
                           <Truck className="w-5 h-5" />
                         </div>

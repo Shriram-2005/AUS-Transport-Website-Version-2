@@ -1224,12 +1224,17 @@ export function DocumentsManager() {
                 return (
                   <div
                     key={card.folderKey}
-                    draggable={true}
+                    draggable={isReorderMode}
                     onDragStart={(e) => {
+                      if (!isReorderMode) {
+                        e.preventDefault();
+                        return;
+                      }
                       e.dataTransfer.setData('text/plain', card.folderKey);
                       setDraggedCardKey(card.folderKey);
                     }}
                     onDragOver={(e) => {
+                      if (!isReorderMode) return;
                       e.preventDefault();
                       if (draggedCardKey && draggedCardKey !== card.folderKey) {
                         setDragOverCardKey(card.folderKey);
@@ -1239,6 +1244,7 @@ export function DocumentsManager() {
                       if (dragOverCardKey === card.folderKey) setDragOverCardKey(null);
                     }}
                     onDrop={(e) => {
+                      if (!isReorderMode) return;
                       e.preventDefault();
                       const src = e.dataTransfer.getData('text/plain') || draggedCardKey;
                       if (src && src !== card.folderKey) {
@@ -1259,7 +1265,9 @@ export function DocumentsManager() {
                     {/* Card Top */}
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
-                        <GripVertical className="w-4 h-4 text-gray-300 group-hover:text-gray-500 dark:text-zinc-600 shrink-0" />
+                        {isReorderMode && (
+                          <GripVertical className="w-4 h-4 text-blue-500 cursor-grab active:cursor-grabbing shrink-0" />
+                        )}
                         <div
                           className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
                             card.folderType === 'vehicle'

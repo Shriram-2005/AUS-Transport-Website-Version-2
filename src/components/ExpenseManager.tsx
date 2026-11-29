@@ -1017,12 +1017,17 @@ export function ExpenseManager() {
           return (
             <div
               key={account.id}
-              draggable={true}
+              draggable={isReorderMode}
               onDragStart={(e) => {
+                if (!isReorderMode) {
+                  e.preventDefault();
+                  return;
+                }
                 e.dataTransfer.setData('text/plain', account.id);
                 setDraggedCardId(account.id);
               }}
               onDragOver={(e) => {
+                if (!isReorderMode) return;
                 e.preventDefault();
                 if (draggedCardId && draggedCardId !== account.id) {
                   setDragOverCardId(account.id);
@@ -1034,6 +1039,7 @@ export function ExpenseManager() {
                 }
               }}
               onDrop={(e) => {
+                if (!isReorderMode) return;
                 e.preventDefault();
                 const sourceId = e.dataTransfer.getData('text/plain') || draggedCardId;
                 const targetId = account.id;
@@ -1059,8 +1065,10 @@ export function ExpenseManager() {
                     {account.isGeneral ? 'General Account' : 'Vehicle Number'}
                   </span>
                   <div className="flex items-center gap-2 min-w-0">
-                    <div className="flex items-center gap-1 shrink-0" title="Drag to reorder card">
-                      <GripVertical className="w-4 h-4 text-gray-300 group-hover:text-gray-500 dark:text-zinc-600 dark:group-hover:text-zinc-400 cursor-grab active:cursor-grabbing shrink-0" />
+                    <div className="flex items-center gap-1 shrink-0" title={isReorderMode ? 'Drag to reorder card' : undefined}>
+                      {isReorderMode && (
+                        <GripVertical className="w-4 h-4 text-blue-500 cursor-grab active:cursor-grabbing shrink-0" />
+                      )}
                       <div className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0 border ${
                         account.isGeneral
                           ? 'bg-purple-50 dark:bg-purple-950/60 border-purple-200 dark:border-purple-900 text-purple-600 dark:text-purple-400'
