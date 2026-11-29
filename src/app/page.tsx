@@ -27,63 +27,64 @@ export default function HomePage() {
   const isDark = theme === 'dark';
 
   return (
-    <div className="min-h-screen flex flex-col bg-white dark:bg-[#07070a] text-gray-900 dark:text-zinc-100 transition-colors duration-300">
+    <div className="min-h-screen flex flex-col relative bg-slate-50 dark:bg-[#060609] text-gray-900 dark:text-zinc-100 transition-colors duration-300">
+      {/* FULL-PAGE INTERACTIVE HYPERSPEED 3D BACKGROUND */}
+      <div className="fixed inset-0 z-0 pointer-events-auto">
+        <Hyperspeed
+          curve="winding"
+          curvature={1}
+          speed={1.1}
+          boost={3}
+          fov={90}
+          boostFov={130}
+          lanes={3}
+          roadWidth={10}
+          medianWidth={2}
+          density={52}
+          trailLength={1.15}
+          lightSize={1.05}
+          poles={28}
+          dust={140}
+          glow={isDark ? 0.9 : 0.6}
+          reflections={0.65}
+          roadOpacity={isDark ? 0.42 : 0.28}
+          steer={0.35}
+          tailColors={isDark ? ['#f43f5e', '#d946ef', '#8b5cf6'] : ['#e11d48', '#9333ea', '#6366f1']}
+          headColors={isDark ? ['#06b6d4', '#3b82f6', '#38bdf8'] : ['#0284c7', '#2563eb', '#0891b2']}
+          poleColors={isDark ? ['#22d3ee', '#818cf8'] : ['#0284c7', '#4f46e5']}
+          interactive
+          theme={theme}
+          roadColor={isDark ? '#07070b' : '#e4e4ec'}
+          lineColor={isDark ? '#2c2c38' : '#b8b8c6'}
+        />
+        <div
+          className={`absolute inset-0 pointer-events-none transition-colors duration-300 ${
+            isDark
+              ? 'bg-gradient-to-b from-black/35 via-black/45 to-black/75'
+              : 'bg-gradient-to-b from-white/45 via-white/50 to-white/80'
+          }`}
+        />
+      </div>
+
       <Header />
 
-      <main className="flex-1">
-        {/* SECTION 1: HERO WITH INTERACTIVE HYPERSPEED BACKGROUND */}
-        <section className="relative min-h-[min(88dvh,760px)] flex items-center justify-center overflow-hidden border-b border-black/10 dark:border-white/10">
-          <div className="absolute inset-0 z-0 pointer-events-auto">
-            <Hyperspeed
-              curve="winding"
-              curvature={1}
-              speed={1}
-              boost={3}
-              fov={90}
-              boostFov={130}
-              lanes={3}
-              roadWidth={10}
-              medianWidth={2}
-              density={40}
-              trailLength={1}
-              lightSize={1}
-              poles={20}
-              dust={100}
-              glow={0.6}
-              reflections={0.5}
-              roadOpacity={0.1}
-              steer={0.35}
-              tailColors={['#d856bf', '#6750a2', '#c247ac']}
-              headColors={['#03b3c3', '#0e5ea5', '#324555']}
-              poleColors={['#03b3c3']}
-              interactive
-              theme={theme}
-              roadColor={isDark ? '#08080a' : '#efeff2'}
-              lineColor={isDark ? '#25252d' : '#d0d0d7'}
-            />
-            <div
-              className={`absolute inset-0 pointer-events-none ${
-                isDark
-                  ? 'bg-gradient-to-b from-black/55 via-black/35 to-[#07070a]'
-                  : 'bg-gradient-to-b from-white/70 via-white/45 to-white'
-              }`}
-            />
-          </div>
-
-          <div className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 md:px-10 py-14 sm:py-20 text-center space-y-6 pointer-events-none">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-black/15 dark:border-white/15 bg-white/80 dark:bg-zinc-900/80 backdrop-blur-md text-xs font-bold tracking-wide uppercase text-gray-800 dark:text-zinc-200 shadow-xs">
+      <main className="flex-1 relative z-10 pointer-events-none">
+        {/* SECTION 1: HERO */}
+        <section className="relative min-h-[min(86dvh,740px)] flex items-center justify-center border-b border-black/10 dark:border-white/10">
+          <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 md:px-10 py-14 sm:py-20 text-center space-y-6">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-black/15 dark:border-white/15 bg-white/75 dark:bg-zinc-900/75 backdrop-blur-md text-xs font-bold tracking-wide uppercase text-gray-800 dark:text-zinc-200 shadow-xs">
               <Sparkles className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
               <span>Specialized Day-Old Chicks Logistics</span>
             </div>
 
-            <h1 className="text-[clamp(2rem,4.8vw,4rem)] font-black tracking-tight leading-[1.08] text-gray-950 dark:text-white max-w-4xl mx-auto">
+            <h1 className="text-[clamp(2rem,4.8vw,4rem)] font-black tracking-tight leading-[1.08] text-gray-950 dark:text-white max-w-4xl mx-auto drop-shadow-xs">
               Climate-Controlled Transit for{' '}
               <span className="bg-gradient-to-r from-cyan-600 via-blue-600 to-purple-600 dark:from-cyan-400 dark:via-blue-400 dark:to-fuchsia-400 bg-clip-text text-transparent">
                 Day-Old Chicks
               </span>
             </h1>
 
-            <p className="text-[clamp(0.95rem,1.5vw,1.2rem)] text-gray-700 dark:text-zinc-300 max-w-2xl mx-auto leading-relaxed font-medium">
+            <p className="text-[clamp(0.95rem,1.5vw,1.2rem)] text-gray-800 dark:text-zinc-200 max-w-2xl mx-auto leading-relaxed font-medium">
               AUS Transport delivers precision-ventilated, biosecure hatchery-to-farm transportation engineered to protect chick vitality across every kilometer.
             </p>
 
@@ -97,20 +98,20 @@ export default function HomePage() {
               </Link>
               <a
                 href="#services"
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl border border-black/20 dark:border-white/20 bg-white/80 dark:bg-zinc-900/80 backdrop-blur-md text-gray-900 dark:text-white font-bold text-sm hover:bg-white dark:hover:bg-zinc-800 transition-all"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl border border-black/20 dark:border-white/20 bg-white/80 dark:bg-zinc-900/80 backdrop-blur-md text-gray-900 dark:text-white font-bold text-sm hover:bg-black/5 dark:hover:bg-white/10 transition-all"
               >
                 <span>Explore Fleet Capabilities</span>
               </a>
             </div>
 
-            <p className="text-[11px] font-mono font-semibold text-gray-500 dark:text-zinc-400 pt-2">
-              Move cursor to steer &middot; Press and hold anywhere on the road to boost
+            <p className="text-[11px] font-mono font-semibold text-gray-600 dark:text-zinc-300 pt-2">
+              Move cursor to steer &middot; Press and hold anywhere on the background to boost
             </p>
           </div>
         </section>
 
         {/* SECTION 2: KEY OPERATIONAL METRICS */}
-        <section className="py-12 sm:py-16 px-4 sm:px-6 md:px-10 max-w-6xl mx-auto">
+        <section className="py-12 sm:py-16 px-4 sm:px-6 md:px-10 max-w-6xl mx-auto pointer-events-auto">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
             {[
               {
@@ -146,7 +147,7 @@ export default function HomePage() {
               return (
                 <div
                   key={stat.label}
-                  className="p-4 sm:p-6 rounded-2xl border border-black/10 dark:border-white/10 bg-gray-50/70 dark:bg-zinc-900/70 backdrop-blur-xs space-y-2"
+                  className="p-4 sm:p-6 rounded-2xl border border-black/10 dark:border-white/10 bg-white/75 dark:bg-zinc-900/70 backdrop-blur-md space-y-2 shadow-xs"
                 >
                   <div className={`w-9 h-9 rounded-xl border flex items-center justify-center ${stat.accent}`}>
                     <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -167,7 +168,7 @@ export default function HomePage() {
         {/* SECTION 3: CORE SERVICES */}
         <section
           id="services"
-          className="py-12 sm:py-16 px-4 sm:px-6 md:px-10 border-y border-black/10 dark:border-white/10 bg-gray-50/50 dark:bg-zinc-950/60"
+          className="py-12 sm:py-16 px-4 sm:px-6 md:px-10 border-y border-black/10 dark:border-white/10 bg-white/55 dark:bg-zinc-950/55 backdrop-blur-md pointer-events-auto"
         >
           <div className="max-w-6xl mx-auto space-y-8">
             <div className="max-w-2xl space-y-2">
@@ -177,7 +178,7 @@ export default function HomePage() {
               <h2 className="text-[clamp(1.5rem,3vw,2.25rem)] font-black tracking-tight text-gray-950 dark:text-white">
                 Built Exclusively for Live Day-Old Chicks
               </h2>
-              <p className="text-sm sm:text-base text-gray-600 dark:text-zinc-400">
+              <p className="text-sm sm:text-base text-gray-700 dark:text-zinc-300">
                 Every vehicle, route schedule, and handling step is designed around fresh-hatched poultry welfare and zero-delay farm delivery.
               </p>
             </div>
@@ -219,13 +220,13 @@ export default function HomePage() {
                 return (
                   <div
                     key={svc.title}
-                    className="p-5 sm:p-6 rounded-2xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 hover:border-cyan-500/50 transition-all space-y-3 shadow-2xs"
+                    className="p-5 sm:p-6 rounded-2xl border border-black/10 dark:border-white/10 bg-white/80 dark:bg-zinc-900/75 backdrop-blur-md hover:border-cyan-500/50 transition-all space-y-3 shadow-2xs"
                   >
                     <div className="w-10 h-10 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-600 dark:text-cyan-400 flex items-center justify-center">
                       <Icon className="w-5 h-5" />
                     </div>
                     <h3 className="text-base sm:text-lg font-bold text-gray-950 dark:text-white">{svc.title}</h3>
-                    <p className="text-xs sm:text-sm text-gray-600 dark:text-zinc-400 leading-relaxed">{svc.desc}</p>
+                    <p className="text-xs sm:text-sm text-gray-600 dark:text-zinc-300 leading-relaxed">{svc.desc}</p>
                   </div>
                 );
               })}
@@ -234,16 +235,16 @@ export default function HomePage() {
         </section>
 
         {/* SECTION 4: CLIMATE & BIOSECURITY ENGINEERING */}
-        <section className="py-12 sm:py-16 px-4 sm:px-6 md:px-10 max-w-6xl mx-auto">
+        <section className="py-12 sm:py-16 px-4 sm:px-6 md:px-10 max-w-6xl mx-auto pointer-events-auto">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-10 items-center">
-            <div className="space-y-4">
+            <div className="p-6 sm:p-8 rounded-3xl border border-black/10 dark:border-white/10 bg-white/75 dark:bg-zinc-900/70 backdrop-blur-md space-y-4">
               <span className="text-xs font-bold uppercase tracking-widest text-purple-600 dark:text-purple-400">
                 Cabin Environment
               </span>
               <h2 className="text-[clamp(1.5rem,3vw,2.25rem)] font-black tracking-tight text-gray-950 dark:text-white">
                 Balanced Airflow &amp; Biosecurity on Every Route
               </h2>
-              <p className="text-sm sm:text-base text-gray-600 dark:text-zinc-400 leading-relaxed">
+              <p className="text-sm sm:text-base text-gray-700 dark:text-zinc-300 leading-relaxed">
                 Day-old chicks cannot regulate body temperature during their first 48 hours. Our carriers maintain continuous fresh-air exchange and cushioned ride stability from loading bay to brooder house.
               </p>
 
@@ -254,7 +255,7 @@ export default function HomePage() {
                   'Dedicated clean-zone driver & handler entry checklists',
                   'Immediate post-unloading washdown between farm deliveries',
                 ].map((point) => (
-                  <li key={point} className="flex items-start gap-2.5 text-xs sm:text-sm text-gray-700 dark:text-zinc-300">
+                  <li key={point} className="flex items-start gap-2.5 text-xs sm:text-sm text-gray-800 dark:text-zinc-200">
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                     <span>{point}</span>
                   </li>
@@ -287,13 +288,13 @@ export default function HomePage() {
               ].map((card) => (
                 <div
                   key={card.title}
-                  className="p-5 rounded-2xl border border-black/10 dark:border-white/10 bg-gray-50/80 dark:bg-zinc-900 space-y-1.5"
+                  className="p-5 rounded-2xl border border-black/10 dark:border-white/10 bg-white/75 dark:bg-zinc-900/75 backdrop-blur-md space-y-1.5 shadow-2xs"
                 >
                   <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400">
                     {card.title}
                   </p>
                   <p className="text-xl font-black font-mono text-gray-950 dark:text-white">{card.metric}</p>
-                  <p className="text-xs text-gray-600 dark:text-zinc-400 leading-relaxed">{card.detail}</p>
+                  <p className="text-xs text-gray-600 dark:text-zinc-300 leading-relaxed">{card.detail}</p>
                 </div>
               ))}
             </div>
@@ -301,7 +302,7 @@ export default function HomePage() {
         </section>
 
         {/* SECTION 5: HATCHERY DISPATCH WORKFLOW */}
-        <section className="py-12 sm:py-16 px-4 sm:px-6 md:px-10 border-y border-black/10 dark:border-white/10 bg-gray-50/50 dark:bg-zinc-950/60">
+        <section className="py-12 sm:py-16 px-4 sm:px-6 md:px-10 border-y border-black/10 dark:border-white/10 bg-white/55 dark:bg-zinc-950/55 backdrop-blur-md pointer-events-auto">
           <div className="max-w-6xl mx-auto space-y-8">
             <div className="text-center max-w-2xl mx-auto space-y-2">
               <span className="text-xs font-bold uppercase tracking-widest text-blue-600 dark:text-blue-400">
@@ -337,13 +338,13 @@ export default function HomePage() {
               ].map((item) => (
                 <div
                   key={item.step}
-                  className="p-5 rounded-2xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 space-y-2.5"
+                  className="p-5 rounded-2xl border border-black/10 dark:border-white/10 bg-white/80 dark:bg-zinc-900/75 backdrop-blur-md space-y-2.5"
                 >
                   <span className="inline-block px-2.5 py-1 rounded-lg bg-black text-white dark:bg-white dark:text-black font-mono text-xs font-black">
                     STEP {item.step}
                   </span>
                   <h3 className="text-base font-bold text-gray-950 dark:text-white">{item.title}</h3>
-                  <p className="text-xs sm:text-sm text-gray-600 dark:text-zinc-400 leading-relaxed">{item.desc}</p>
+                  <p className="text-xs sm:text-sm text-gray-600 dark:text-zinc-300 leading-relaxed">{item.desc}</p>
                 </div>
               ))}
             </div>
@@ -351,15 +352,15 @@ export default function HomePage() {
         </section>
 
         {/* SECTION 6: FLEET CONFIGURATIONS */}
-        <section className="py-12 sm:py-16 px-4 sm:px-6 md:px-10 max-w-6xl mx-auto space-y-8">
-          <div className="max-w-2xl space-y-2">
+        <section className="py-12 sm:py-16 px-4 sm:px-6 md:px-10 max-w-6xl mx-auto space-y-8 pointer-events-auto">
+          <div className="max-w-2xl space-y-2 p-5 rounded-2xl bg-white/75 dark:bg-zinc-900/70 backdrop-blur-md border border-black/10 dark:border-white/10">
             <span className="text-xs font-bold uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
               Fleet Configurations
             </span>
             <h2 className="text-[clamp(1.5rem,3vw,2.25rem)] font-black tracking-tight text-gray-950 dark:text-white">
               Scalable Capacity for Every Hatch Size
             </h2>
-            <p className="text-sm sm:text-base text-gray-600 dark:text-zinc-400">
+            <p className="text-sm sm:text-base text-gray-700 dark:text-zinc-300">
               Whether dispatching regional broiler batches or high-volume inter-state breeder stock, our fleet scales cleanly to your hatch schedule.
             </p>
           </div>
@@ -387,7 +388,7 @@ export default function HomePage() {
             ].map((tier) => (
               <div
                 key={tier.name}
-                className="p-5 sm:p-6 rounded-2xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 flex flex-col justify-between space-y-4 shadow-2xs"
+                className="p-5 sm:p-6 rounded-2xl border border-black/10 dark:border-white/10 bg-white/80 dark:bg-zinc-900/75 backdrop-blur-md flex flex-col justify-between space-y-4 shadow-2xs"
               >
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
@@ -395,7 +396,7 @@ export default function HomePage() {
                     <MapPin className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
                   </div>
                   <p className="font-mono text-sm font-black text-blue-600 dark:text-blue-400">{tier.capacity}</p>
-                  <p className="text-xs text-gray-500 dark:text-zinc-400">{tier.ideal}</p>
+                  <p className="text-xs text-gray-600 dark:text-zinc-400">{tier.ideal}</p>
                 </div>
 
                 <ul className="space-y-2 pt-3 border-t border-black/10 dark:border-white/10">
@@ -411,18 +412,18 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* SECTION 7: OPERATIONS PORTAL & DISPATCH CTA */}
-        <section className="py-12 sm:py-16 px-4 sm:px-6 md:px-10 max-w-6xl mx-auto">
-          <div className="relative overflow-hidden rounded-3xl border border-black/15 dark:border-white/15 bg-gradient-to-br from-slate-900 via-zinc-900 to-black text-white p-6 sm:p-10 md:p-12 flex flex-col md:flex-row md:items-center md:justify-between gap-6 shadow-xl">
+        {/* SECTION 7: OPERATIONS PORTAL & DISPATCH CTA (100% Theme-Toggle Oriented) */}
+        <section className="py-12 sm:py-16 px-4 sm:px-6 md:px-10 max-w-6xl mx-auto pointer-events-auto">
+          <div className="relative overflow-hidden rounded-3xl border border-black/15 dark:border-white/15 bg-white/85 dark:bg-zinc-900/85 backdrop-blur-xl text-gray-950 dark:text-white p-6 sm:p-10 md:p-12 flex flex-col md:flex-row md:items-center md:justify-between gap-6 shadow-xl transition-colors duration-300">
             <div className="space-y-2 max-w-xl">
-              <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-cyan-400">
+              <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
                 <PhoneCall className="w-3.5 h-3.5" />
                 <span>AUS Transport Operations Console</span>
               </div>
               <h2 className="text-[clamp(1.35rem,2.6vw,2rem)] font-black tracking-tight">
                 Manage Fleet Trips, Invoices, Fuel &amp; P&amp;L in One Place
               </h2>
-              <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+              <p className="text-xs sm:text-sm text-gray-600 dark:text-zinc-300 leading-relaxed">
                 Authorized dispatchers and fleet administrators can sign in to track vehicle kilometers, driver settlements, documents, and live trip ledgers.
               </p>
             </div>
@@ -430,14 +431,14 @@ export default function HomePage() {
             <div className="flex flex-wrap items-center gap-3 shrink-0">
               <Link
                 href="/login"
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white text-black font-bold text-sm hover:bg-zinc-200 transition-colors"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-black text-white dark:bg-white dark:text-black font-bold text-sm hover:opacity-90 active:scale-[0.98] transition-all shadow-md"
               >
                 <span>Sign In to Console</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
               <Link
                 href="/dashboard"
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-white/25 text-white font-bold text-sm hover:bg-white/10 transition-colors"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-black/20 dark:border-white/25 bg-black/5 dark:bg-white/10 text-gray-900 dark:text-white font-bold text-sm hover:bg-black/10 dark:hover:bg-white/20 transition-all"
               >
                 <span>Open Dashboard</span>
               </Link>
@@ -447,7 +448,7 @@ export default function HomePage() {
       </main>
 
       {/* FOOTER */}
-      <footer className="border-t border-black/10 dark:border-white/10 bg-gray-50 dark:bg-black py-8 px-4 sm:px-6 md:px-10">
+      <footer className="relative z-10 border-t border-black/10 dark:border-white/10 bg-white/80 dark:bg-black/80 backdrop-blur-md py-8 px-4 sm:px-6 md:px-10">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-gray-600 dark:text-zinc-400">
           <div className="flex items-center gap-2 font-bold text-gray-900 dark:text-white">
             <Truck className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
