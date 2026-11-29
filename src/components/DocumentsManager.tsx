@@ -45,6 +45,7 @@ import {
   saveStoredCardOrder,
 } from '@/lib/cardOrder';
 import { CustomDatePicker } from './CustomDatePicker';
+import { EditableSelectDropdown } from './EditableSelectDropdown';
 import { REFRESH_MODULE_EVENT } from '@/lib/headerEvents';
 
 export interface DocumentCategoryRecord {
@@ -93,7 +94,7 @@ interface FolderCardItem {
   vehicleRecord?: DocVehicleSummary;
 }
 
-const DOC_TYPE_OPTIONS = [
+const DEFAULT_DOC_TYPE_OPTIONS = [
   'RC Book',
   'Insurance Policy',
   'Fitness Certificate (FC)',
@@ -106,6 +107,8 @@ const DOC_TYPE_OPTIONS = [
   'Invoice / Bill Copy',
   'Other',
 ];
+
+const DOC_TYPES_STORAGE_KEY = 'aus_document_type_options';
 
 const MAX_PDF_BYTES = 8 * 1024 * 1024; // 8 MB
 
@@ -174,7 +177,8 @@ export function DocumentsManager() {
   const [editingDoc, setEditingDoc] = useState<DocumentRecord | null>(null);
   const [docFolderKey, setDocFolderKey] = useState('');
   const [docTitle, setDocTitle] = useState('');
-  const [docType, setDocType] = useState(DOC_TYPE_OPTIONS[0]);
+  const [docTypeOptions, setDocTypeOptions] = useState<string[]>(DEFAULT_DOC_TYPE_OPTIONS);
+  const [docType, setDocType] = useState(DEFAULT_DOC_TYPE_OPTIONS[0]);
   const [docSourceType, setDocSourceType] = useState<'drive_link' | 'pdf'>('drive_link');
   const [docDriveUrl, setDocDriveUrl] = useState('');
   const [docFileName, setDocFileName] = useState('');
@@ -272,7 +276,54 @@ export function DocumentsManager() {
 
   useEffect(() => {
     fetchAllFromSupabase();
+    if (typeof window !== 'undefined') {
+      try {
+        const stored = localStorage.getItem(DOC_TYPES_STORAGE_KEY);
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setDocTypeOptions(parsed);
+          }
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
   }, [fetchAllFromSupabase]);
+
+  const persistDocTypeOptions = (next: string[]) => {
+    setDocTypeOptions(next);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(DOC_TYPES_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  };
+
+  const handleAddDocType = (newVal: string) => {
+    const clean = newVal.trim();
+    if (!clean) return;
+    if (!docTypeOptions.some((o) => o.toLowerCase() === clean.toLowerCase())) {
+      persistDocTypeOptions([...docTypeOptions, clean]);
+    }
+    setDocType(clean);
+  };
+
+  const handleEditDocType = (oldVal: string, newVal: string) => {
+    const clean = newVal.trim();
+    if (!clean) return;
+    const next = docTypeOptions.map((o) => (o === oldVal ? clean : o));
+    persistDocTypeOptions(next);
+    if (docType === oldVal) setDocType(clean);
+  };
+
+  const handleDeleteDocType = (targetVal: string) => {
+    const next = docTypeOptions.filter((o) => o !== targetVal);
+    persistDocTypeOptions(next);
+    if (docType === targetVal) setDocType(next[0] || '');
+  };
 
   useEffect(() => {
     const handleRefresh = (e: any) => {
@@ -533,7 +584,7 @@ export function DocumentsManager() {
     setEditingDoc(null);
     setDocFolderKey(folderKey);
     setDocTitle('');
-    setDocType(DOC_TYPE_OPTIONS[0]);
+    setDocType(docTypeOptions[0] || 'Other');
     setDocSourceType('drive_link');
     setDocDriveUrl('');
     setDocFileName('');
@@ -1650,17 +1701,18 @@ export function DocumentsManager() {
                   <label className="text-xs font-bold text-gray-700 dark:text-zinc-300 mb-1.5 block">
                     Document Type
                   </label>
-                  <select
+                  <EditableSelectDropdown
                     value={docType}
-                    onChange={(e) => setDocType(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-gray-900 dark:text-zinc-100 text-xs sm:text-sm font-semibold focus:outline-none focus:border-blue-600"
-                  >
-                    {DOC_TYPE_OPTIONS.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
+                    options={docTypeOptions}
+                    onChange={(val) => setDocType(val)}
+                    title="Select Document Type"
+                    placeholder="Choose type..."
+                    addPlaceholder="Add new document type..."
+                    icon={<FileText className="w-4 h-4" />}
+                    onAddOption={handleAddDocType}
+                    onEditOption={handleEditDocType}
+                    onDeleteOption={handleDeleteDocType}
+                  />
                 </div>
               </div>
 
@@ -1833,17 +1885,20 @@ export function DocumentsManager() {
                 Move &quot;{movingDoc.title}&quot; to another folder:
               </p>
             </div>
-            <select
-              value={moveTargetFolderKey}
-              onChange={(e) => setMoveTargetFolderKey(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-semibold text-gray-900 dark:text-zinc-100 focus:outline-none focus:border-blue-600"
-            >
-              {allFolderCards.map((c) => (
-                <option key={c.folderKey} value={c.folderKey}>
-                  {c.badge}: {c.title}
-                </option>
-              ))}
-            </select>
+            <EditableSelectDropdown
+              value={(() => {
+                const found = allFolderCards.find((c) => c.folderKey === moveTargetFolderKey);
+                return found ? `${found.badge}: ${found.title}` : '';
+              })()}
+              options={allFolderCards.map((c) => `${c.badge}: ${c.title}`)}
+              onChange={(label) => {
+                const found = allFolderCards.find((c) => `${c.badge}: ${c.title}` === label);
+                if (found) setMoveTargetFolderKey(found.folderKey);
+              }}
+              title="Select Destination Folder"
+              placeholder="Choose folder..."
+              icon={<FolderInput className="w-4 h-4" />}
+            />
             <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
