@@ -20,6 +20,7 @@ import {
   Link2,
   PenLine,
   MoreVertical,
+  ArrowUpDown,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { BillData, getBillTdsRate, parseMonthFromDate } from '@/lib/invoices';
@@ -155,13 +156,14 @@ export function MasterTripSheetManager() {
   const [colMeta, setColMeta] = useState<Record<string, ColumnMetaConfig>>({});
   const [cellValues, setCellValues] = useState<Record<string, Record<string, string>>>({});
 
-  // Filters
+  // Filters & Date Sort Order
   const [searchQuery, setSearchQuery] = useState('');
   const [vehicleFilter, setVehicleFilter] = useState('');
   const [periodPreset, setPeriodPreset] = useState<PeriodPreset>('all');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [singleDate, setSingleDate] = useState('');
+  const [dateSortOrder, setDateSortOrder] = useState<'desc' | 'asc'>('desc');
 
   // Insert Column modal
   const [isInsertColOpen, setIsInsertColOpen] = useState(false);
@@ -562,12 +564,16 @@ export function MasterTripSheetManager() {
       });
     }
 
-    // 2. Index fuel entries by (vehKey|dateKey) AND compute fill-to-fill mileage per vehicle
-    // Fill-to-fill mileage: for each fuel fill date on a vehicle, sum trip running KM from previous fill date up to this fill date, divided by this fill's liters.
+    // 2. Index fuel entries by (vehKey|dateKey), compute fill-to-fill mileage, AND apply Cross-Month 50/50 Diesel Carryover Split
     const fuelByKey = new Map<
       string,
       { liters: number; amount: number; rate: number; particulars: Set<string>; mileage: number; bunkNames: Set<string>; billNumbers: Set<string> }
     >();
+    const tripFuelOverride = new Map<
+      string,
+      { liters: number; amount: number; rate: number; particulars: string; mileage: number; bunkNames: string; billNumbers: string; isCarryoverSplit: boolean }
+    >();
+    const splitConsumedFuelKeys = new Set<string>();
 
     const fuelByVehicle = new Map<string, FuelEntry[]>();
     for (const f of fuelEntries) {
@@ -605,14 +611,21 @@ export function MasterTripSheetManager() {
       }
 
       const sortedFills = Array.from(dayMap.values()).sort((a, b) => a.ts - b.ts);
-      const vehTrips = rawTrips.filter((t) => t.vehKey === vKey);
+      const vehTrips = rawTrips
+        .filter((t) => t.vehKey === vKey)
+        .sort((a, b) => a.timestamp - b.timestamp || (Number(a.bill.billNumber) || 0) - (Number(b.bill.billNumber) || 0));
+
+      const fillInfoList: Array<{
+        fill: (typeof sortedFills)[number];
+        rate: number;
+        mileage: number;
+        monthKey: string;
+      }> = [];
 
       for (let i = 0; i < sortedFills.length; i++) {
         const currFill = sortedFills[i];
         const prevFill = i > 0 ? sortedFills[i - 1] : null;
 
-        // Running KM between previous filled date (exclusive) and current filled date (inclusive),
-        // or if first fill, trips on/before current fill date (or all trips up to next fill if none before)
         let intervalKm = 0;
         if (prevFill) {
           for (const t of vehTrips) {
@@ -626,7 +639,6 @@ export function MasterTripSheetManager() {
               intervalKm += t.runningKm;
             }
           }
-          // If no trips on or before first fill, check trips between first fill and second fill
           if (intervalKm === 0 && sortedFills.length > 1) {
             const nextFill = sortedFills[1];
             for (const t of vehTrips) {
@@ -653,6 +665,61 @@ export function MasterTripSheetManager() {
           bunkNames: currFill.bunkNames,
           billNumbers: currFill.billNumbers,
         });
+
+        fillInfoList.push({
+          fill: currFill,
+          rate,
+          mileage,
+          monthKey: currFill.dateKey.slice(0, 7),
+        });
+      }
+
+      // Cross-Month Diesel 50/50 Carryover Check:
+      // For each month's last diesel fill:
+      // Case 1: No trip in that month on/after that fill OR no opening trip in new month before next fill -> keep unchanged.
+      // Case 2: At least one trip in that month on/after that fill AND an opening trip in the new month before refueling -> split 50/50 between last trip of old month & 1st trip of new month.
+      const lastFillByMonth = new Map<string, (typeof fillInfoList)[number]>();
+      for (const info of fillInfoList) {
+        if (info.monthKey) lastFillByMonth.set(info.monthKey, info);
+      }
+
+      for (const [mKey, info] of lastFillByMonth.entries()) {
+        const { fill, rate, mileage } = info;
+        const sameMonthTripsAfterFill = vehTrips.filter(
+          (t) => t.dateKey.slice(0, 7) === mKey && t.timestamp >= fill.ts
+        );
+        if (sameMonthTripsAfterFill.length === 0) continue; // Case 1: no trip in month on/after last fill
+
+        const lastMonthTrip = sameMonthTripsAfterFill[sameMonthTripsAfterFill.length - 1];
+        const nextMonthTrips = vehTrips.filter((t) => t.dateKey.slice(0, 7) > mKey);
+        if (nextMonthTrips.length === 0) continue; // Case 1: no trip in next month
+
+        const nextMonthFirstTrip = nextMonthTrips[0];
+        const refilledBeforeNextMonthTrip = sortedFills.some(
+          (f) => f.ts > fill.ts && f.ts <= nextMonthFirstTrip.timestamp
+        );
+        if (refilledBeforeNextMonthTrip) continue; // Case 1: refueled before next month's first trip
+
+        // Case 2 triggered: Split evenly 50/50
+        const fuelKey = `${vKey}|${fill.dateKey}`;
+        splitConsumedFuelKeys.add(fuelKey);
+        fuelByKey.delete(fuelKey);
+
+        const halfLiters = Math.round((fill.liters / 2) * 100) / 100;
+        const halfAmount = Math.round(fill.amount / 2);
+        const splitPayload = {
+          liters: halfLiters,
+          amount: halfAmount,
+          rate,
+          particulars: Array.from(fill.particulars).join(', '),
+          mileage,
+          bunkNames: Array.from(fill.bunkNames).join(', '),
+          billNumbers: Array.from(fill.billNumbers).join(', '),
+          isCarryoverSplit: true,
+        };
+
+        tripFuelOverride.set(`${lastMonthTrip.bill.billNumber}_${lastMonthTrip.tripIndex}`, splitPayload);
+        tripFuelOverride.set(`${nextMonthFirstTrip.bill.billNumber}_${nextMonthFirstTrip.tripIndex}`, splitPayload);
       }
     }
 
@@ -704,12 +771,27 @@ export function MasterTripSheetManager() {
       const groupCount = tripCountByKey.get(key) || 1;
       const share = groupKm > 0 ? runningKm / groupKm : 1 / groupCount;
 
+      const rowKey = `${bill.billNumber}_${tripIndex}`;
+      const splitFuel = tripFuelOverride.get(rowKey);
       const fuelGroup = fuelByKey.get(key);
-      const fuelParticulars = fuelGroup ? Array.from(fuelGroup.particulars).join(', ') : '';
-      const dieselQty = fuelGroup ? Math.round(fuelGroup.liters * share * 100) / 100 : 0;
-      const dieselAmount = fuelGroup ? Math.round(fuelGroup.amount * share) : 0;
-      const dieselRate = fuelGroup ? fuelGroup.rate : 0;
-      const mileage = fuelGroup ? fuelGroup.mileage : 0;
+      const fuelParticulars = splitFuel
+        ? splitFuel.particulars
+        : fuelGroup
+        ? Array.from(fuelGroup.particulars).join(', ')
+        : '';
+      const dieselQty = splitFuel
+        ? splitFuel.liters
+        : fuelGroup
+        ? Math.round(fuelGroup.liters * share * 100) / 100
+        : 0;
+      const dieselAmount = splitFuel
+        ? splitFuel.amount
+        : fuelGroup
+        ? Math.round(fuelGroup.amount * share)
+        : 0;
+      const dieselRate = splitFuel ? splitFuel.rate : fuelGroup ? fuelGroup.rate : 0;
+      const mileage = splitFuel ? splitFuel.mileage : fuelGroup ? fuelGroup.mileage : 0;
+      const isFuelCarryoverSplit = Boolean(splitFuel?.isCarryoverSplit);
 
       const maintGroup = maintByKey.get(key) || 0;
       const maintenanceExp = Math.round(maintGroup * share);
@@ -765,7 +847,6 @@ export function MasterTripSheetManager() {
 
       // Strictly from Section 1 Consignee/Consignor From in DB
       const fromPlace = (bill.consignorFromAddress || '').trim();
-      const rowKey = `${bill.billNumber}_${tripIndex}`;
       const parsedMonth = parseMonthFromDate(tripDate);
 
       const tdsAmount = Math.round((freightAmount + rtoPerTrip) * (tdsRate / 100));
@@ -804,6 +885,7 @@ export function MasterTripSheetManager() {
         dieselRate,
         dieselAmount,
         mileage,
+        isFuelCarryoverSplit,
         maintenanceExp,
         tollGateExp,
         expensesTotal,
@@ -857,7 +939,7 @@ export function MasterTripSheetManager() {
     ]);
 
     for (const extraKey of extraKeys) {
-      if (matchedKeys.has(extraKey)) continue;
+      if (matchedKeys.has(extraKey) || splitConsumedFuelKeys.has(extraKey)) continue;
       const [vKey, dKey] = extraKey.split('|');
       const fuelGroup = fuelByKey.get(extraKey);
       const maintCost = Math.round(maintByKey.get(extraKey) || 0);
@@ -977,12 +1059,16 @@ export function MasterTripSheetManager() {
     }
 
     rows.sort((a, b) => {
-      if (b.timestamp !== a.timestamp) return b.timestamp - a.timestamp;
-      return (Number(b.billNumber) || 0) - (Number(a.billNumber) || 0);
+      if (b.timestamp !== a.timestamp) {
+        return dateSortOrder === 'asc' ? a.timestamp - b.timestamp : b.timestamp - a.timestamp;
+      }
+      const billA = Number(a.billNumber) || 0;
+      const billB = Number(b.billNumber) || 0;
+      return dateSortOrder === 'asc' ? billA - billB : billB - billA;
     });
 
     return rows;
-  }, [bills, fuelEntries, maintenanceEntries, expenses, drivers, vehicleMetaMap, cellValues, colMeta, columns]);
+  }, [bills, fuelEntries, maintenanceEntries, expenses, drivers, vehicleMetaMap, cellValues, colMeta, columns, dateSortOrder]);
 
   // Apply Search, Vehicle, and Date filters
   const filteredRows = useMemo(() => {
@@ -1450,6 +1536,36 @@ export function MasterTripSheetManager() {
     }
   };
 
+  // Immediate one-click revert to original database value for a modified cell
+  const handleRevertCellOverride = async (rowKey: string, colKey: string) => {
+    setSavingCell(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase
+        .from('trip_sheet_cell_values')
+        .delete()
+        .eq('row_key', rowKey)
+        .eq('column_key', colKey);
+
+      if (!error) {
+        setCellValues((prev) => {
+          const next = { ...prev };
+          if (next[rowKey]) {
+            const rowCopy = { ...next[rowKey] };
+            delete rowCopy[colKey];
+            next[rowKey] = rowCopy;
+          }
+          return next;
+        });
+        setEditingCell(null);
+      }
+    } catch (err: any) {
+      setDbError(err?.message || 'Error reverting cell value.');
+    } finally {
+      setSavingCell(false);
+    }
+  };
+
   const buildFilterSummaryText = () => {
     const periodText =
       periodPreset === 'all'
@@ -1730,9 +1846,20 @@ export function MasterTripSheetManager() {
             ))}
           </div>
 
-          <span className="text-[11px] sm:text-xs font-mono font-semibold text-gray-500 dark:text-zinc-400">
-            Showing {filteredRows.length} {filteredRows.length === 1 ? 'row' : 'rows'} &middot; {columns.length} columns
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setDateSortOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
+              title="Toggle date sort order between Newest First and Oldest First"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-gray-300 dark:border-zinc-700 bg-gray-50 dark:bg-zinc-800 hover:bg-gray-100 dark:hover:bg-zinc-700 text-[11px] sm:text-xs font-bold text-gray-700 dark:text-zinc-200 transition-all cursor-pointer"
+            >
+              <ArrowUpDown className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+              <span>Date: {dateSortOrder === 'asc' ? 'Oldest First' : 'Newest First'}</span>
+            </button>
+            <span className="text-[11px] sm:text-xs font-mono font-semibold text-gray-500 dark:text-zinc-400">
+              Showing {filteredRows.length} {filteredRows.length === 1 ? 'row' : 'rows'} &middot; {columns.length} columns
+            </span>
+          </div>
         </div>
 
         {periodPreset === 'date' && (
@@ -2003,10 +2130,22 @@ export function MasterTripSheetManager() {
                                     type="button"
                                     disabled={savingCell}
                                     onClick={() => requestCellEditConfirmation(row, col)}
+                                    title="Verify & Save"
                                     className="p-0.5 rounded bg-blue-600 text-white hover:bg-blue-700 cursor-pointer shrink-0"
                                   >
                                     <Check className="w-3 h-3" />
                                   </button>
+                                  {isModifiedHere && (
+                                    <button
+                                      type="button"
+                                      disabled={savingCell}
+                                      onClick={() => handleRevertCellOverride(row.rowKey, col.column_key)}
+                                      title="Revert to original DB value"
+                                      className="p-0.5 rounded bg-amber-500 text-white hover:bg-amber-600 cursor-pointer shrink-0"
+                                    >
+                                      <RotateCcw className="w-3 h-3" />
+                                    </button>
+                                  )}
                                 </div>
                               ) : col.column_key === 'expensesTotal' ? (
                                 <div>
@@ -2026,18 +2165,57 @@ export function MasterTripSheetManager() {
                                     )}
                                   </div>
                                   {isModifiedHere && (
-                                    <span className="block text-[9px] font-sans font-semibold text-amber-600 dark:text-amber-400 leading-tight mt-0.5">
-                                      Modified here
-                                    </span>
+                                    <div className="flex items-center justify-end gap-1.5 mt-0.5">
+                                      <span className="text-[9px] font-sans font-semibold text-amber-600 dark:text-amber-400 leading-tight">
+                                        Modified here
+                                      </span>
+                                      <button
+                                        type="button"
+                                        disabled={savingCell}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleRevertCellOverride(row.rowKey, col.column_key);
+                                        }}
+                                        title="Revert to original DB value"
+                                        className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 hover:bg-amber-200 text-[9px] font-sans font-bold cursor-pointer"
+                                      >
+                                        <RotateCcw className="w-2.5 h-2.5" />
+                                        <span>Revert</span>
+                                      </button>
+                                    </div>
                                   )}
                                 </div>
                               ) : (
                                 <div>
                                   <span>{formatCellDisplay(row, col)}</span>
+                                  {row.isFuelCarryoverSplit &&
+                                    (col.column_key === 'dieselQty' || col.column_key === 'dieselAmount') && (
+                                      <span
+                                        title="Cross-month 50/50 diesel carryover split"
+                                        className="block text-[9px] font-sans font-semibold text-cyan-700 dark:text-cyan-400 leading-tight"
+                                      >
+                                        50% Carryover
+                                      </span>
+                                    )}
                                   {isModifiedHere && (
-                                    <span className="block text-[9px] font-sans font-semibold text-amber-600 dark:text-amber-400 leading-tight">
-                                      Modified here
-                                    </span>
+                                    <div className={`flex items-center gap-1.5 mt-0.5 ${isNumeric ? 'justify-end' : 'justify-start'}`}>
+                                      <span className="text-[9px] font-sans font-semibold text-amber-600 dark:text-amber-400 leading-tight">
+                                        Modified here
+                                      </span>
+                                      <button
+                                        type="button"
+                                        disabled={savingCell}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleRevertCellOverride(row.rowKey, col.column_key);
+                                        }}
+                                        title="Revert to original DB value"
+                                        className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 hover:bg-amber-200 text-[9px] font-sans font-bold cursor-pointer"
+                                      >
+                                        <RotateCcw className="w-2.5 h-2.5" />
+                                        <span>Revert</span>
+                                      </button>
+                                    </div>
                                   )}
                                 </div>
                               )}
