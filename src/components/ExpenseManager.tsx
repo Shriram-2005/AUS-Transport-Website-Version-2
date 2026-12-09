@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { LoadingSpinner } from './LoadingSpinner';
 import {
   Wallet,
   Plus,
@@ -166,8 +167,11 @@ export function ExpenseManager() {
     };
   }, []);
 
+  const [isLoading, setIsLoading] = useState(true);
+
   // Sync latest from Supabase
   const refreshFromSupabase = useCallback(async () => {
+    setIsLoading(true);
     try {
       const supabase = createClient();
 
@@ -235,6 +239,8 @@ export function ExpenseManager() {
       }
     } catch (err) {
       console.error('Error refreshing expenses from Supabase:', err);
+    } finally {
+      setIsLoading(false);
     }
   }, []);
 
@@ -899,6 +905,10 @@ export function ExpenseManager() {
   }, [expenses]);
 
   const defaultExpenseKeys = ['total_expenses', 'this_month_spend', 'top_category', 'voucher_count'];
+
+  if (isLoading) {
+    return <LoadingSpinner label="Loading expenses..." fullScreen />;
+  }
 
   return (
     <div className="space-y-6">

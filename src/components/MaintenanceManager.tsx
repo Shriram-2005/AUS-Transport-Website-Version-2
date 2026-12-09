@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { LoadingSpinner } from './LoadingSpinner';
 import {
   Wrench,
   Plus,
@@ -167,8 +168,11 @@ export function MaintenanceManager() {
     };
   }, []);
 
+  const [isLoading, setIsLoading] = useState(true);
+
   // Sync latest from Supabase
   const refreshFromSupabase = useCallback(async () => {
+    setIsLoading(true);
     try {
       const supabase = createClient();
 
@@ -245,6 +249,8 @@ export function MaintenanceManager() {
       }
     } catch (err) {
       console.error('Error refreshing maintenance entries from Supabase:', err);
+    } finally {
+      setIsLoading(false);
     }
   }, []);
 
@@ -880,6 +886,10 @@ export function MaintenanceManager() {
   }, [maintenanceEntries, workshopsList]);
 
   const defaultMaintenanceKeys = ['total_spend', 'service_orders', 'workshops_count', 'avg_per_service'];
+
+  if (isLoading) {
+    return <LoadingSpinner label="Loading maintenance entries..." fullScreen />;
+  }
 
   return (
     <div className="space-y-6">

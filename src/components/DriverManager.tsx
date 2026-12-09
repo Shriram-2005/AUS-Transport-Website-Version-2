@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { LoadingSpinner } from './LoadingSpinner';
 import {
   Users,
   Plus,
@@ -104,8 +105,11 @@ export function DriverManager() {
     };
   }, []);
 
+  const [isLoading, setIsLoading] = useState(true);
+
   // Fetch latest drivers & invoices directly from Supabase database
   const refreshFromSupabase = useCallback(async () => {
+    setIsLoading(true);
     try {
       const supabase = createClient();
       // Sync drivers from Supabase
@@ -177,6 +181,8 @@ export function DriverManager() {
       }
     } catch (err) {
       console.error('Error refreshing drivers from Supabase:', err);
+    } finally {
+      setIsLoading(false);
     }
   }, []);
 
@@ -512,6 +518,10 @@ export function DriverManager() {
       }
     }
   };
+
+  if (isLoading) {
+    return <LoadingSpinner label="Loading drivers..." fullScreen />;
+  }
 
   return (
     <div className="space-y-6">

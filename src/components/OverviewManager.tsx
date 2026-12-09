@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { LoadingSpinner } from './LoadingSpinner';
 import {
   LayoutDashboard,
   TrendingUp,
@@ -144,8 +145,11 @@ export function OverviewManager({ onNavigate }: OverviewManagerProps) {
     };
   }, []);
 
+  const [isLoading, setIsLoading] = useState(true);
+
   // Sync latest from Supabase
   const refreshFromSupabase = useCallback(async () => {
+    setIsLoading(true);
     try {
       const supabase = createClient();
 
@@ -256,6 +260,8 @@ export function OverviewManager({ onNavigate }: OverviewManagerProps) {
       }
     } catch (err) {
       console.error('Error refreshing overview data from Supabase:', err);
+    } finally {
+      setIsLoading(false);
     }
   }, []);
 
@@ -494,6 +500,10 @@ export function OverviewManager({ onNavigate }: OverviewManagerProps) {
       }
     }, 400);
   };
+
+  if (isLoading) {
+    return <LoadingSpinner label="Loading overview data..." fullScreen />;
+  }
 
   return (
     <div className="space-y-6">

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { LoadingSpinner } from './LoadingSpinner';
 import {
   Truck,
   Plus,
@@ -103,8 +104,11 @@ export function VehicleManager() {
     };
   }, []);
 
+  const [isLoading, setIsLoading] = useState(true);
+
   // Fetch latest vehicles & invoices directly from Supabase database
   const refreshFromSupabase = useCallback(async () => {
+    setIsLoading(true);
     try {
       const supabase = createClient();
       // Sync vehicles from Supabase
@@ -172,6 +176,8 @@ export function VehicleManager() {
       }
     } catch (err) {
       console.error('Error refreshing vehicles from Supabase:', err);
+    } finally {
+      setIsLoading(false);
     }
   }, []);
 
@@ -499,6 +505,10 @@ export function VehicleManager() {
       console.error('Error deleting vehicle from Supabase:', err);
     }
   };
+
+  if (isLoading) {
+    return <LoadingSpinner label="Loading vehicles..." fullScreen />;
+  }
 
   return (
     <div className="space-y-6">

@@ -146,52 +146,38 @@ export function SplashScreen() {
 
   if (!visible) return null;
 
-  // Keep truck icon inside road track bounds (0% to 100%)
-  const truckLeftPercent = Math.min(92, Math.max(0, progress * 0.92));
+  // Keep truck icon smoothly aligned along the minimalist road line
+  const truckLeftPercent = Math.min(93, Math.max(0, progress * 0.93));
 
   return (
     <div
       aria-label="Loading AUS Transport"
       style={{ backgroundColor: 'rgba(11, 13, 19, 0.96)' }}
-      className={`fixed inset-0 z-[200] flex items-center justify-center px-6 backdrop-blur-md transition-opacity duration-300 ${
+      className={`fixed inset-0 z-[200] flex items-center justify-center px-6 backdrop-blur-sm transition-opacity duration-300 ${
         fadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
-      <div className="w-full max-w-[300px] sm:max-w-[340px] flex flex-col items-center gap-6 select-none">
+      <div className="w-full max-w-[260px] sm:max-w-[300px] flex flex-col items-center gap-6 select-none">
         {/* Centered Brand Logo */}
         <img
           src="/images/logo.png"
           alt="AUS Transport"
-          className="h-16 sm:h-20 w-auto object-contain drop-shadow-[0_6px_24px_rgba(6,182,212,0.22)]"
+          className="h-14 sm:h-16 w-auto object-contain"
         />
 
-        {/* Road Track Loading Bar with Moving Truck Icon */}
-        <div className="w-full space-y-2">
-          <div className="relative w-full h-9 flex items-end">
-            {/* Moving Truck Icon riding on the road */}
+        {/* Minimalist Truck on Thin Road Line */}
+        <div className="w-full pt-3">
+          <div className="relative w-full">
             <div
               style={{ left: `${truckLeftPercent}%` }}
-              className="absolute bottom-3.5 z-10 flex items-center justify-center transition-none"
+              className="absolute -top-5 flex items-center justify-center text-white/90"
             >
-              <div className="p-1.5 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow-[0_0_14px_rgba(6,182,212,0.6)]">
-                <Truck className="w-4 h-4" />
-              </div>
+              <Truck className="w-4 h-4" />
             </div>
-
-            {/* Asphalt Road Bar */}
-            <div className="relative w-full h-3 rounded-full bg-zinc-800 border border-white/15 overflow-hidden shadow-inner">
-              {/* Road Progress Fill */}
+            <div className="w-full h-[2px] rounded-full bg-white/15 overflow-hidden">
               <div
                 style={{ width: `${progress}%` }}
-                className="h-full rounded-full bg-gradient-to-r from-cyan-500 via-blue-500 to-amber-400"
-              />
-              {/* Dashed Center Road Line */}
-              <div
-                style={{
-                  backgroundImage:
-                    'repeating-linear-gradient(90deg, rgba(255,255,255,0.65) 0 10px, transparent 10px 20px)',
-                }}
-                className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[1.5px] pointer-events-none"
+                className="h-full rounded-full bg-white/85"
               />
             </div>
           </div>
@@ -200,3 +186,4 @@ export function SplashScreen() {
     </div>
   );
 }
+

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { LoadingSpinner } from './LoadingSpinner';
 import {
   Fuel,
   Plus,
@@ -199,8 +200,11 @@ export function FuelManager() {
     };
   }, []);
 
+  const [isLoading, setIsLoading] = useState(true);
+
   // Sync latest from Supabase (both fuel_entries and master fuel_bunks)
   const refreshFromSupabase = useCallback(async () => {
+    setIsLoading(true);
     try {
       const supabase = createClient();
 
@@ -325,6 +329,8 @@ export function FuelManager() {
       }
     } catch (err) {
       console.error('Error refreshing fuel entries from Supabase:', err);
+    } finally {
+      setIsLoading(false);
     }
   }, []);
 
@@ -1063,6 +1069,10 @@ export function FuelManager() {
   }, [fuelEntries]);
 
   const defaultFuelKeys = ['total_fuel_expense', 'total_liters', 'avg_fuel_rate', 'this_month_fuel'];
+
+  if (isLoading) {
+    return <LoadingSpinner label="Loading fuel entries..." fullScreen />;
+  }
 
   return (
     <div className="space-y-6">

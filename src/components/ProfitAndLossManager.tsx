@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { LoadingSpinner } from './LoadingSpinner';
 import {
   TrendingUp,
   Search,
@@ -137,8 +138,11 @@ export function ProfitAndLossManager() {
     };
   }, []);
 
+  const [isLoading, setIsLoading] = useState(true);
+
   // Sync latest from Supabase
   const refreshFromSupabase = useCallback(async () => {
+    setIsLoading(true);
     try {
       const supabase = createClient();
 
@@ -259,6 +263,8 @@ export function ProfitAndLossManager() {
       }
     } catch (err) {
       console.error('Error refreshing profit and loss data from Supabase:', err);
+    } finally {
+      setIsLoading(false);
     }
   }, []);
 
@@ -545,6 +551,10 @@ export function ProfitAndLossManager() {
       }
     }, 400);
   };
+
+  if (isLoading) {
+    return <LoadingSpinner label="Loading profit & loss data..." fullScreen />;
+  }
 
   return (
     <div className="space-y-6">
