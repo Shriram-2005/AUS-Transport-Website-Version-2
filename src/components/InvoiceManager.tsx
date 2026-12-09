@@ -5016,15 +5016,29 @@ export function InvoiceManager() {
                               </span>
                             ) : (() => {
                               const activePreset = consigneePresets.find((p) => p.id === (currentBill.consigneePreset || 'broiler_branch'));
-                              return activePreset ? (
+                              if (activePreset && activePreset.id !== 'custom') {
+                                return (
+                                  <>
+                                    <div className="font-bold text-gray-900 dark:text-zinc-100">{activePreset.label}</div>
+                                    <div className="text-[11px] text-gray-600 dark:text-zinc-400">
+                                      {activePreset.name} &bull; {activePreset.address} {activePreset.gst ? `(${activePreset.gst})` : ''}
+                                    </div>
+                                  </>
+                                );
+                              }
+                              return (
                                 <>
-                                  <div className="font-bold text-gray-900 dark:text-zinc-100">{activePreset.label}</div>
-                                  <div className="text-[11px] text-gray-600 dark:text-zinc-400">
-                                    {activePreset.name} &bull; {activePreset.address} {activePreset.gst ? `(${activePreset.gst})` : ''}
+                                  <div className="font-bold text-gray-900 dark:text-zinc-100">
+                                    {currentBill.consigneeName || 'Select Consignee Template...'}
                                   </div>
+                                  {(currentBill.consigneeAddress || currentBill.consigneeGst) && (
+                                    <div className="text-[11px] text-gray-600 dark:text-zinc-400">
+                                      {currentBill.consigneeAddress}
+                                      {currentBill.consigneeAddress && currentBill.consigneeGst ? ' • ' : ''}
+                                      {currentBill.consigneeGst ? `GST: ${currentBill.consigneeGst}` : ''}
+                                    </div>
+                                  )}
                                 </>
-                              ) : (
-                                <span className="font-bold">{currentBill.consigneeName || 'Select Consignee Template...'}</span>
                               );
                             })()}
                           </div>
@@ -5230,21 +5244,6 @@ export function InvoiceManager() {
                         )}
                       </div>
                     </div>
-
-                    {/* When NOT in manual override mode: Clean preview card */}
-                    {!currentBill.consigneeOverride && (
-                      <div className="p-3 rounded-lg bg-white dark:bg-[#0c0c0e] border border-blue-100 dark:border-blue-900/40 text-xs shadow-sm">
-                        <p className="font-bold uppercase text-gray-900 dark:text-zinc-100 text-[13px]">
-                          {currentBill.consigneeName || 'VENKATESHWARA HATCHERIES PVT LTD.'}
-                        </p>
-                        <p className="text-gray-600 dark:text-zinc-400 uppercase font-medium mt-1">
-                          {currentBill.consigneeAddress || 'BROILER BRANCH, TN, KA, AP & KL'}
-                        </p>
-                        <p className="text-gray-700 dark:text-zinc-300 font-mono font-medium mt-1">
-                          GST: {currentBill.consigneeGst || '33AAACV7247H1ZB (Nilakkottai)'}
-                        </p>
-                      </div>
-                    )}
 
                     {/* When IN manual override mode: Text editable inputs */}
                     {currentBill.consigneeOverride && (
