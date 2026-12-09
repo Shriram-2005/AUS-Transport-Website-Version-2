@@ -4,6 +4,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ThemeToggle } from './ThemeToggle';
+import { BrandLogo } from './BrandLogo';
 import StaggeredMenu, { StaggeredMenuItem } from './StaggeredMenu';
 import { getDictionary } from '@/i18n/dictionaries';
 import { createClient } from '@/lib/supabase/client';
@@ -81,7 +82,7 @@ export function Header() {
         prefetch={false}
         className="text-lg sm:text-xl md:text-2xl font-bold tracking-tight text-black dark:text-white no-underline select-none"
       >
-        {dict.brand.name}
+        <BrandLogo size="md" label={dict.brand.name} />
       </Link>
 
       <div className="flex items-center gap-4">

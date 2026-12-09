@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { ThemeToggle } from './ThemeToggle';
+import { BrandLogo } from './BrandLogo';
 import { getDictionary } from '@/i18n/dictionaries';
 import {
   Menu,
@@ -194,9 +195,9 @@ export function DashboardHeader({
 
         <Link
           href="/dashboard"
-          className="font-bold text-[clamp(0.9rem,1.8vw,1.25rem)] tracking-tight text-black dark:text-white select-none no-underline truncate max-w-[110px] sm:max-w-[200px] md:max-w-none shrink-0"
+          className="font-bold text-[clamp(0.9rem,1.8vw,1.25rem)] tracking-tight text-black dark:text-white select-none no-underline truncate max-w-[140px] sm:max-w-[230px] md:max-w-none shrink-0"
         >
-          {dict.brand.name}
+          <BrandLogo size="sm" label={dict.brand.name} />
         </Link>
       </div>
 
