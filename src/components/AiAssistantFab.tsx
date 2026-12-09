@@ -663,8 +663,8 @@ export function AiAssistantFab() {
     { label: '[Profit & Loss]', query: 'Show profit and loss overview across fleet vehicles' },
   ];
 
-  // Strict User Requirement: AI Assistant must NOT be present on /login and ONLY available after successful login
-  if (pathname === '/login' || isAuthenticated !== true) {
+  // Strict User Requirement: AI Assistant must ONLY be available after successful login on /dashboard
+  if (!pathname?.startsWith('/dashboard') || isAuthenticated !== true) {
     return null;
   }
 

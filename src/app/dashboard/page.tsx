@@ -13,6 +13,7 @@ import { ProfitAndLossManager } from '@/components/ProfitAndLossManager';
 import { OverviewManager } from '@/components/OverviewManager';
 import { MasterTripSheetManager } from '@/components/MasterTripSheetManager';
 import { DocumentsManager } from '@/components/DocumentsManager';
+import { AiAssistantFab } from '@/components/AiAssistantFab';
 import { getDictionary } from '@/i18n/dictionaries';
 import { createClient } from '@/lib/supabase/client';
 import {
@@ -348,6 +349,7 @@ export default function DashboardPage() {
           )}
         </main>
       </div>
+      <AiAssistantFab />
     </div>
   );
 }

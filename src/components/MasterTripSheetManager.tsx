@@ -124,6 +124,30 @@ interface PendingCellEdit {
   validationError: string | null;
 }
 
+const DIESEL_SPLIT_ROW_KEY = '__diesel_split__';
+
+interface DieselSplitOverride {
+  mode: 'manual' | 'none';
+  oldTripLiters: number;
+  newTripLiters: number;
+}
+
+interface DieselSplitPairInfo {
+  fuelKey: string;
+  vehicleNumber: string;
+  fillDate: string;
+  totalLiters: number;
+  totalAmount: number;
+  rate: number;
+  oldRowKey: string;
+  oldTripLabel: string;
+  newRowKey: string;
+  newTripLabel: string;
+  oldLiters: number;
+  newLiters: number;
+  mode: 'auto' | 'manual' | 'none';
+}
+
 const DIRECT_INVOICE_TRIP_FIELDS = new Set([
   'date',
   'driverName',
@@ -203,6 +227,13 @@ export function MasterTripSheetManager() {
   const [editingCellVal, setEditingCellVal] = useState('');
   const [pendingEdit, setPendingEdit] = useState<PendingCellEdit | null>(null);
   const [savingCell, setSavingCell] = useState(false);
+
+  // Manual Diesel Carryover Split overrides (persisted in Supabase under __diesel_split__)
+  const [dieselSplitOverrides, setDieselSplitOverrides] = useState<Record<string, DieselSplitOverride>>({});
+  const [editingSplitPair, setEditingSplitPair] = useState<DieselSplitPairInfo | null>(null);
+  const [splitOldLitersInput, setSplitOldLitersInput] = useState('');
+  const [splitNewLitersInput, setSplitNewLitersInput] = useState('');
+  const [splitSaving, setSplitSaving] = useState(false);
 
   const applyPeriod = useCallback((preset: PeriodPreset) => {
     setPeriodPreset(preset);
@@ -454,19 +485,34 @@ export function MasterTripSheetManager() {
         }
       }
 
-      // Cell overrides, custom column values & column link/formula metadata from Supabase
+      // Cell overrides, custom column values, diesel split overrides & column link/formula metadata from Supabase
       if (!cellRes.error && cellRes.data) {
         const map: Record<string, Record<string, string>> = {};
         const metaMap: Record<string, ColumnMetaConfig> = {};
+        const splitMap: Record<string, DieselSplitOverride> = {};
         for (const cell of cellRes.data) {
           if (cell.row_key === COL_META_ROW_KEY) {
             metaMap[cell.column_key] = parseColumnMeta(cell.value);
+          } else if (cell.row_key === DIESEL_SPLIT_ROW_KEY) {
+            try {
+              const parsed = JSON.parse(cell.value);
+              if (parsed && (parsed.mode === 'manual' || parsed.mode === 'none')) {
+                splitMap[cell.column_key] = {
+                  mode: parsed.mode,
+                  oldTripLiters: Number(parsed.oldTripLiters) || 0,
+                  newTripLiters: Number(parsed.newTripLiters) || 0,
+                };
+              }
+            } catch {
+              // Ignore malformed JSON
+            }
           } else {
             if (!map[cell.row_key]) map[cell.row_key] = {};
             map[cell.row_key][cell.column_key] = cell.value ?? '';
           }
         }
         setColMeta(metaMap);
+        setDieselSplitOverrides(splitMap);
         setCellValues(map);
       }
     } catch (err: any) {
@@ -571,8 +617,9 @@ export function MasterTripSheetManager() {
     >();
     const tripFuelOverride = new Map<
       string,
-      { liters: number; amount: number; rate: number; particulars: string; mileage: number; bunkNames: string; billNumbers: string; isCarryoverSplit: boolean }
+      { liters: number; amount: number; rate: number; particulars: string; mileage: number; bunkNames: string; billNumbers: string; isCarryoverSplit: boolean; isManualSplit: boolean }
     >();
+    const tripSplitPairMap = new Map<string, DieselSplitPairInfo>();
     const splitConsumedFuelKeys = new Set<string>();
 
     const fuelByVehicle = new Map<string, FuelEntry[]>();
@@ -700,26 +747,77 @@ export function MasterTripSheetManager() {
         );
         if (refilledBeforeNextMonthTrip) continue; // Case 1: refueled before next month's first trip
 
-        // Case 2 triggered: Split evenly 50/50
+        // Case 2 eligible: check user's manual/undo split override in dieselSplitOverrides
         const fuelKey = `${vKey}|${fill.dateKey}`;
+        const override = dieselSplitOverrides[fuelKey];
+        const halfLiters = Math.round((fill.liters / 2) * 100) / 100;
+        const oldRowKey = `${lastMonthTrip.bill.billNumber}_${lastMonthTrip.tripIndex}`;
+        const newRowKey = `${nextMonthFirstTrip.bill.billNumber}_${nextMonthFirstTrip.tripIndex}`;
+
+        const effectiveMode: 'auto' | 'manual' | 'none' = override ? override.mode : 'auto';
+        const oldLiters =
+          effectiveMode === 'manual' ? override.oldTripLiters : effectiveMode === 'none' ? fill.liters : halfLiters;
+        const newLiters =
+          effectiveMode === 'manual' ? override.newTripLiters : effectiveMode === 'none' ? 0 : halfLiters;
+
+        const pairInfo: DieselSplitPairInfo = {
+          fuelKey,
+          vehicleNumber: displayVehMap.get(vKey) || vKey,
+          fillDate: displayDateMap.get(fill.dateKey) || fill.dateKey,
+          totalLiters: fill.liters,
+          totalAmount: fill.amount,
+          rate,
+          oldRowKey,
+          oldTripLabel: `${lastMonthTrip.tripDate} (${lastMonthTrip.trip.route || 'Old Month Last Trip'})`,
+          newRowKey,
+          newTripLabel: `${nextMonthFirstTrip.tripDate} (${nextMonthFirstTrip.trip.route || 'New Month 1st Trip'})`,
+          oldLiters,
+          newLiters,
+          mode: effectiveMode,
+        };
+
+        tripSplitPairMap.set(oldRowKey, pairInfo);
+        tripSplitPairMap.set(newRowKey, pairInfo);
+
+        if (effectiveMode === 'none') {
+          // User undid the split: leave 100% on original fill date
+          continue;
+        }
+
         splitConsumedFuelKeys.add(fuelKey);
         fuelByKey.delete(fuelKey);
 
-        const halfLiters = Math.round((fill.liters / 2) * 100) / 100;
-        const halfAmount = Math.round(fill.amount / 2);
-        const splitPayload = {
-          liters: halfLiters,
-          amount: halfAmount,
-          rate,
-          particulars: Array.from(fill.particulars).join(', '),
-          mileage,
-          bunkNames: Array.from(fill.bunkNames).join(', '),
-          billNumbers: Array.from(fill.billNumbers).join(', '),
-          isCarryoverSplit: true,
-        };
+        const oldAmount =
+          effectiveMode === 'manual' ? Math.round(oldLiters * rate) : Math.round(fill.amount / 2);
+        const newAmount =
+          effectiveMode === 'manual' ? Math.round(newLiters * rate) : Math.round(fill.amount / 2);
 
-        tripFuelOverride.set(`${lastMonthTrip.bill.billNumber}_${lastMonthTrip.tripIndex}`, splitPayload);
-        tripFuelOverride.set(`${nextMonthFirstTrip.bill.billNumber}_${nextMonthFirstTrip.tripIndex}`, splitPayload);
+        const commonPart = Array.from(fill.particulars).join(', ');
+        const commonBunk = Array.from(fill.bunkNames).join(', ');
+        const commonBill = Array.from(fill.billNumbers).join(', ');
+
+        tripFuelOverride.set(oldRowKey, {
+          liters: oldLiters,
+          amount: oldAmount,
+          rate,
+          particulars: commonPart,
+          mileage,
+          bunkNames: commonBunk,
+          billNumbers: commonBill,
+          isCarryoverSplit: true,
+          isManualSplit: effectiveMode === 'manual',
+        });
+        tripFuelOverride.set(newRowKey, {
+          liters: newLiters,
+          amount: newAmount,
+          rate,
+          particulars: commonPart,
+          mileage,
+          bunkNames: commonBunk,
+          billNumbers: commonBill,
+          isCarryoverSplit: true,
+          isManualSplit: effectiveMode === 'manual',
+        });
       }
     }
 
@@ -792,6 +890,8 @@ export function MasterTripSheetManager() {
       const dieselRate = splitFuel ? splitFuel.rate : fuelGroup ? fuelGroup.rate : 0;
       const mileage = splitFuel ? splitFuel.mileage : fuelGroup ? fuelGroup.mileage : 0;
       const isFuelCarryoverSplit = Boolean(splitFuel?.isCarryoverSplit);
+      const isFuelManualSplit = Boolean(splitFuel?.isManualSplit);
+      const splitPairInfo = tripSplitPairMap.get(rowKey) || null;
 
       const maintGroup = maintByKey.get(key) || 0;
       const maintenanceExp = Math.round(maintGroup * share);
@@ -886,6 +986,8 @@ export function MasterTripSheetManager() {
         dieselAmount,
         mileage,
         isFuelCarryoverSplit,
+        isFuelManualSplit,
+        splitPairInfo,
         maintenanceExp,
         tollGateExp,
         expensesTotal,
@@ -1068,7 +1170,7 @@ export function MasterTripSheetManager() {
     });
 
     return rows;
-  }, [bills, fuelEntries, maintenanceEntries, expenses, drivers, vehicleMetaMap, cellValues, colMeta, columns, dateSortOrder]);
+  }, [bills, fuelEntries, maintenanceEntries, expenses, drivers, vehicleMetaMap, cellValues, colMeta, columns, dateSortOrder, dieselSplitOverrides]);
 
   // Apply Search, Vehicle, and Date filters
   const filteredRows = useMemo(() => {
@@ -1533,6 +1635,71 @@ export function MasterTripSheetManager() {
       setDbError(err?.message || 'Error saving cell value.');
     } finally {
       setSavingCell(false);
+    }
+  };
+
+  // Save or undo manual diesel carryover split in Supabase (__diesel_split__)
+  const handleSaveDieselSplit = async (
+    pair: DieselSplitPairInfo,
+    action: 'manual' | 'auto' | 'none'
+  ) => {
+    setSplitSaving(true);
+    try {
+      const supabase = createClient();
+      if (action === 'auto') {
+        const { error } = await supabase
+          .from('trip_sheet_cell_values')
+          .delete()
+          .eq('row_key', DIESEL_SPLIT_ROW_KEY)
+          .eq('column_key', pair.fuelKey);
+
+        if (!error) {
+          setDieselSplitOverrides((prev) => {
+            const next = { ...prev };
+            delete next[pair.fuelKey];
+            return next;
+          });
+          setEditingSplitPair(null);
+        }
+        return;
+      }
+
+      const oldL =
+        action === 'none'
+          ? pair.totalLiters
+          : Math.max(0, Math.round((Number(splitOldLitersInput) || 0) * 100) / 100);
+      const newL =
+        action === 'none'
+          ? 0
+          : Math.max(0, Math.round((Number(splitNewLitersInput) || 0) * 100) / 100);
+
+      const overrideObj: DieselSplitOverride = {
+        mode: action,
+        oldTripLiters: oldL,
+        newTripLiters: newL,
+      };
+
+      const { error } = await supabase.from('trip_sheet_cell_values').upsert(
+        {
+          row_key: DIESEL_SPLIT_ROW_KEY,
+          column_key: pair.fuelKey,
+          value: JSON.stringify(overrideObj),
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'row_key,column_key' }
+      );
+
+      if (!error) {
+        setDieselSplitOverrides((prev) => ({
+          ...prev,
+          [pair.fuelKey]: overrideObj,
+        }));
+        setEditingSplitPair(null);
+      }
+    } catch (err: any) {
+      setDbError(err?.message || 'Error saving diesel split.');
+    } finally {
+      setSplitSaving(false);
     }
   };
 
@@ -2188,14 +2355,42 @@ export function MasterTripSheetManager() {
                               ) : (
                                 <div>
                                   <span>{formatCellDisplay(row, col)}</span>
-                                  {row.isFuelCarryoverSplit &&
+                                  {row.splitPairInfo &&
                                     (col.column_key === 'dieselQty' || col.column_key === 'dieselAmount') && (
-                                      <span
-                                        title="Cross-month 50/50 diesel carryover split"
-                                        className="block text-[9px] font-sans font-semibold text-cyan-700 dark:text-cyan-400 leading-tight"
-                                      >
-                                        50% Carryover
-                                      </span>
+                                      <div className="flex items-center justify-end gap-1 mt-0.5">
+                                        <span
+                                          title="Cross-month diesel carryover allocation"
+                                          className={`text-[9px] font-sans font-semibold leading-tight ${
+                                            row.splitPairInfo.mode === 'none'
+                                              ? 'text-gray-500 dark:text-zinc-400'
+                                              : row.splitPairInfo.mode === 'manual'
+                                              ? 'text-purple-700 dark:text-purple-400'
+                                              : 'text-cyan-700 dark:text-cyan-400'
+                                          }`}
+                                        >
+                                          {row.splitPairInfo.mode === 'none'
+                                            ? 'Split Undone'
+                                            : row.splitPairInfo.mode === 'manual'
+                                            ? 'Manual Split'
+                                            : '50% Carryover'}
+                                        </span>
+                                        {col.column_key === 'dieselQty' && (
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              const p: DieselSplitPairInfo = row.splitPairInfo;
+                                              setEditingSplitPair(p);
+                                              setSplitOldLitersInput(String(p.oldLiters));
+                                              setSplitNewLitersInput(String(p.newLiters));
+                                            }}
+                                            title="Manually edit or undo diesel liters split"
+                                            className="px-1.5 py-0.2 rounded bg-cyan-100 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300 hover:bg-cyan-200 text-[9px] font-sans font-bold cursor-pointer"
+                                          >
+                                            Edit Split
+                                          </button>
+                                        )}
+                                      </div>
                                     )}
                                   {isModifiedHere && (
                                     <div className={`flex items-center gap-1.5 mt-0.5 ${isNumeric ? 'justify-end' : 'justify-start'}`}>
@@ -2723,6 +2918,190 @@ export function MasterTripSheetManager() {
           </div>
         </div>
       )}
+
+      {/* MANUAL DIESEL LITERS SPLIT & CARRYOVER MODAL */}
+      {editingSplitPair && (() => {
+        const oldL = Math.max(0, Number(splitOldLitersInput) || 0);
+        const newL = Math.max(0, Number(splitNewLitersInput) || 0);
+        const oldAmt = Math.round(oldL * editingSplitPair.rate);
+        const newAmt = Math.round(newL * editingSplitPair.rate);
+        const combinedL = Math.round((oldL + newL) * 100) / 100;
+        const exceedsTotal = combinedL > editingSplitPair.totalLiters + 0.05;
+
+        return (
+          <div
+            className="fixed inset-0 !m-0 z-[80] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
+            onClick={() => !splitSaving && setEditingSplitPair(null)}
+          >
+            <div
+              className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-2xl max-w-lg w-full shadow-2xl p-5 sm:p-6 space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-zinc-800">
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold text-gray-900 dark:text-white truncate">
+                    Manual Diesel Liters Split &amp; Carryover
+                  </h3>
+                  <p className="text-xs text-gray-500 dark:text-zinc-400">
+                    {editingSplitPair.vehicleNumber} &middot; Fill Date: {editingSplitPair.fillDate}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingSplitPair(null)}
+                  className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Fill Summary */}
+              <div className="grid grid-cols-3 gap-2 text-center text-xs p-3 rounded-xl bg-gray-50 dark:bg-zinc-800/60 border border-gray-200 dark:border-zinc-700">
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-gray-400 block">Total Fill Qty</span>
+                  <span className="font-mono font-black text-gray-900 dark:text-white">
+                    {editingSplitPair.totalLiters.toFixed(2)} L
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-gray-400 block">Diesel Rate</span>
+                  <span className="font-mono font-black text-gray-900 dark:text-white">
+                    Rs.{editingSplitPair.rate.toFixed(2)}/L
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-gray-400 block">Total Fill Amt</span>
+                  <span className="font-mono font-black text-gray-900 dark:text-white">
+                    Rs.{Math.round(editingSplitPair.totalAmount).toLocaleString('en-IN')}
+                  </span>
+                </div>
+              </div>
+
+              {/* Quick Ratio Buttons */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-bold text-gray-500 dark:text-zinc-400 mr-1">Quick Split:</span>
+                {[
+                  { label: '50 / 50', ratio: 0.5 },
+                  { label: '60 / 40', ratio: 0.6 },
+                  { label: '70 / 30', ratio: 0.7 },
+                  { label: '40 / 60', ratio: 0.4 },
+                ].map((q) => (
+                  <button
+                    key={q.label}
+                    type="button"
+                    onClick={() => {
+                      const o = Math.round(editingSplitPair.totalLiters * q.ratio * 100) / 100;
+                      const n = Math.round((editingSplitPair.totalLiters - o) * 100) / 100;
+                      setSplitOldLitersInput(String(o));
+                      setSplitNewLitersInput(String(n));
+                    }}
+                    className="px-2.5 py-1 rounded-lg border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-blue-50 dark:hover:bg-blue-950/40 text-xs font-bold text-gray-700 dark:text-zinc-200 cursor-pointer"
+                  >
+                    {q.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Editable Liters for Both Trips */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="p-3 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50/40 dark:bg-blue-950/20 space-y-1.5">
+                  <label className="text-[11px] font-bold text-blue-900 dark:text-blue-200 block">
+                    Old Month Last Trip (Liters)
+                  </label>
+                  <p className="text-[10px] text-gray-500 dark:text-zinc-400 truncate">
+                    {editingSplitPair.oldTripLabel}
+                  </p>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={splitOldLitersInput}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSplitOldLitersInput(val);
+                      const num = Number(val);
+                      if (!isNaN(num) && num >= 0 && num <= editingSplitPair.totalLiters) {
+                        const rem = Math.round((editingSplitPair.totalLiters - num) * 100) / 100;
+                        setSplitNewLitersInput(String(rem));
+                      }
+                    }}
+                    className="w-full px-3 py-2 rounded-xl border border-blue-300 dark:border-blue-700 bg-white dark:bg-zinc-900 font-mono text-sm font-bold text-gray-900 dark:text-white focus:outline-none focus:border-blue-600"
+                  />
+                  <p className="text-[11px] font-mono font-bold text-blue-700 dark:text-blue-300">
+                    Diesel Amt: Rs.{oldAmt.toLocaleString('en-IN')}
+                  </p>
+                </div>
+
+                <div className="p-3 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/40 dark:bg-emerald-950/20 space-y-1.5">
+                  <label className="text-[11px] font-bold text-emerald-900 dark:text-emerald-200 block">
+                    New Month 1st Trip (Liters)
+                  </label>
+                  <p className="text-[10px] text-gray-500 dark:text-zinc-400 truncate">
+                    {editingSplitPair.newTripLabel}
+                  </p>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={splitNewLitersInput}
+                    onChange={(e) => setSplitNewLitersInput(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-zinc-900 font-mono text-sm font-bold text-gray-900 dark:text-white focus:outline-none focus:border-emerald-600"
+                  />
+                  <p className="text-[11px] font-mono font-bold text-emerald-700 dark:text-emerald-300">
+                    Diesel Amt: Rs.{newAmt.toLocaleString('en-IN')}
+                  </p>
+                </div>
+              </div>
+
+              {exceedsTotal && (
+                <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300 font-semibold">
+                  Note: Combined liters ({combinedL} L) exceeds original fill ({editingSplitPair.totalLiters.toFixed(2)} L).
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100 dark:border-zinc-800">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={splitSaving}
+                    onClick={() => handleSaveDieselSplit(editingSplitPair, 'none')}
+                    className="px-3 py-2 rounded-xl text-xs font-bold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 cursor-pointer"
+                  >
+                    Undo Split
+                  </button>
+                  <button
+                    type="button"
+                    disabled={splitSaving}
+                    onClick={() => handleSaveDieselSplit(editingSplitPair, 'auto')}
+                    className="px-3 py-2 rounded-xl text-xs font-semibold text-gray-700 dark:text-zinc-300 bg-gray-100 dark:bg-zinc-800 hover:bg-gray-200 cursor-pointer"
+                  >
+                    Reset Auto 50/50
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={splitSaving}
+                    onClick={() => setEditingSplitPair(null)}
+                    className="px-3.5 py-2 rounded-xl text-xs font-semibold text-gray-600 dark:text-zinc-300 hover:bg-gray-100 dark:hover:bg-zinc-800 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={splitSaving}
+                    onClick={() => handleSaveDieselSplit(editingSplitPair, 'manual')}
+                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-50"
+                  >
+                    {splitSaving ? 'Saving...' : 'Save Split'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

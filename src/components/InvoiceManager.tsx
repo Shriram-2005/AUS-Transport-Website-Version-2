@@ -55,6 +55,7 @@ import { KpiDashboardBar } from './KpiDashboardBar';
 import { KpiCardDefinition } from '@/lib/kpiManager';
 import { getStoredVehicles, saveStoredVehicles, updateVehicleKmFromBill, VEHICLES_CHANGE_EVENT, Vehicle } from '@/lib/vehicles';
 import { getStoredDrivers, saveStoredDrivers, DRIVERS_CHANGE_EVENT, Driver } from '@/lib/drivers';
+import { parseDateToTimestamp } from '@/lib/profitAndLoss';
 import {
   initializeIndianPlaces,
   searchIndianPlaces,
@@ -89,7 +90,17 @@ import {
 // DATA MODEL (Direct from reference-repo/assets/js/invoice.js)
 // ============================================================================
 
-export const CONSIGNEE_PRESETS = [
+export interface ConsigneePresetItem {
+  id: string;
+  label: string;
+  name: string;
+  address: string;
+  gst: string;
+}
+
+const CONSIGNEE_PRESETS_STORAGE_KEY = 'aus_consignee_presets';
+
+export const CONSIGNEE_PRESETS: ConsigneePresetItem[] = [
   {
     id: 'broiler_branch',
     label: 'Broiler Branch - Nilakkottai (Standard)',
@@ -406,6 +417,125 @@ export function InvoiceManager() {
   const [newBillVehicleInput, setNewBillVehicleInput] = useState<string>('');
   const [newBillConsigneePreset, setNewBillConsigneePreset] = useState<string>('broiler_branch');
   const [newBillError, setNewBillError] = useState<string>('');
+
+  // Dynamic Consignee TO Templates (persisted in localStorage, editable & full-text dropdown)
+  const [consigneePresets, setConsigneePresets] = useState<ConsigneePresetItem[]>(() =>
+    CONSIGNEE_PRESETS.filter((p) => p.id !== 'custom')
+  );
+  const [consigneeDropdownOpen, setConsigneeDropdownOpen] = useState(false);
+  const consigneeDropdownRef = useRef<HTMLDivElement>(null);
+  const [editingConsigneePresetId, setEditingConsigneePresetId] = useState<string | null>(null);
+  const [editPresetDraft, setEditPresetDraft] = useState<ConsigneePresetItem>({
+    id: '',
+    label: '',
+    name: '',
+    address: '',
+    gst: '',
+  });
+  const [isAddingConsigneePreset, setIsAddingConsigneePreset] = useState(false);
+  const [newPresetDraft, setNewPresetDraft] = useState({ label: '', name: '', address: '', gst: '' });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const saved = localStorage.getItem(CONSIGNEE_PRESETS_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setConsigneePresets(parsed);
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!consigneeDropdownOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (consigneeDropdownRef.current && !consigneeDropdownRef.current.contains(e.target as Node)) {
+        setConsigneeDropdownOpen(false);
+        setEditingConsigneePresetId(null);
+        setIsAddingConsigneePreset(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [consigneeDropdownOpen]);
+
+  const persistConsigneePresets = (next: ConsigneePresetItem[]) => {
+    setConsigneePresets(next);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(CONSIGNEE_PRESETS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  };
+
+  const handleCreateConsigneeTemplate = (draft: { label: string; name: string; address: string; gst: string }) => {
+    const cleanName = draft.name.trim().toUpperCase();
+    const cleanAddr = draft.address.trim().toUpperCase();
+    const cleanGst = draft.gst.trim();
+    const cleanLabel = draft.label.trim() || cleanName || 'Custom Template';
+    if (!cleanName && !cleanAddr) return;
+
+    const newItem: ConsigneePresetItem = {
+      id: `tpl_${Date.now()}`,
+      label: cleanLabel,
+      name: cleanName,
+      address: cleanAddr,
+      gst: cleanGst,
+    };
+    const next = [...consigneePresets, newItem];
+    persistConsigneePresets(next);
+    setCurrentBill((prev) => ({
+      ...prev,
+      consigneePreset: newItem.id,
+      consigneeName: newItem.name,
+      consigneeAddress: newItem.address,
+      consigneeGst: newItem.gst,
+      consigneeOverride: false,
+    }));
+    setIsAddingConsigneePreset(false);
+    setNewPresetDraft({ label: '', name: '', address: '', gst: '' });
+    setConsigneeDropdownOpen(false);
+  };
+
+  const handleSaveEditedConsigneeTemplate = () => {
+    if (!editingConsigneePresetId) return;
+    const updatedItem: ConsigneePresetItem = {
+      id: editingConsigneePresetId,
+      label: editPresetDraft.label.trim() || editPresetDraft.name.trim() || 'Template',
+      name: editPresetDraft.name.trim().toUpperCase(),
+      address: editPresetDraft.address.trim().toUpperCase(),
+      gst: editPresetDraft.gst.trim(),
+    };
+    const next = consigneePresets.map((p) => (p.id === editingConsigneePresetId ? updatedItem : p));
+    persistConsigneePresets(next);
+    if (currentBill.consigneePreset === editingConsigneePresetId) {
+      setCurrentBill((prev) => ({
+        ...prev,
+        consigneeName: updatedItem.name,
+        consigneeAddress: updatedItem.address,
+        consigneeGst: updatedItem.gst,
+      }));
+    }
+    setEditingConsigneePresetId(null);
+  };
+
+  const handleDeleteConsigneeTemplate = (id: string) => {
+    const next = consigneePresets.filter((p) => p.id !== id);
+    persistConsigneePresets(next);
+    if (currentBill.consigneePreset === id) {
+      setCurrentBill((prev) => ({
+        ...prev,
+        consigneePreset: 'custom',
+        consigneeOverride: true,
+      }));
+    }
+  };
 
   // Sync Vehicles from localStorage and custom events
   useEffect(() => {
@@ -1057,8 +1187,16 @@ export function InvoiceManager() {
           if (!hasDriver) return false;
         }
 
-        // Month filter (format MM-YYYY)
-        if (monthFilter && bill.date) {
+        // Month / 15-Day Period filter
+        if (monthFilter === '__15days__') {
+          const today = new Date();
+          today.setHours(23, 59, 59, 999);
+          const start = new Date(today);
+          start.setDate(start.getDate() - 14);
+          start.setHours(0, 0, 0, 0);
+          const ts = parseDateToTimestamp(bill.date);
+          if (!ts || ts < start.getTime() || ts > today.getTime()) return false;
+        } else if (monthFilter && bill.date) {
           const parts = bill.date.split('-');
           if (parts.length === 3) {
             const billMonth = `${parts[1]}-${parts[2]}`;
@@ -3999,91 +4137,110 @@ export function InvoiceManager() {
                   )}
                 </div>
 
-                {/* 6. Month Filter */}
-                {monthOptions.length > 0 && (
-                  <div className="relative shrink-0 filter-dropdown-container">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setOpenFilterDropdown(openFilterDropdown === 'month' ? null : 'month');
-                      }}
-                      className={`h-9 inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                        monthFilter
-                          ? 'bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/40 dark:hover:bg-blue-900/50 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800 shadow-xs'
-                          : 'bg-white hover:bg-gray-50 dark:bg-zinc-900 dark:hover:bg-zinc-800 text-gray-700 dark:text-zinc-300 border-gray-300 dark:border-zinc-700'
-                      }`}
-                    >
-                      <Calendar className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-                      <span className="truncate max-w-[130px]">
-                        {monthFilter ? formatMonthLabel(monthFilter) : 'All Months'}
-                      </span>
-                      <ChevronDown className={`w-3.5 h-3.5 opacity-60 shrink-0 transition-transform ${openFilterDropdown === 'month' ? 'rotate-180 text-blue-600' : ''}`} />
-                    </button>
+                {/* 6. Month / Period Filter (includes Last 15 Days) */}
+                <div className="relative shrink-0 filter-dropdown-container">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setOpenFilterDropdown(openFilterDropdown === 'month' ? null : 'month');
+                    }}
+                    className={`h-9 inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                      monthFilter
+                        ? 'bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/40 dark:hover:bg-blue-900/50 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800 shadow-xs'
+                        : 'bg-white hover:bg-gray-50 dark:bg-zinc-900 dark:hover:bg-zinc-800 text-gray-700 dark:text-zinc-300 border-gray-300 dark:border-zinc-700'
+                    }`}
+                  >
+                    <Calendar className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                    <span className="truncate max-w-[130px]">
+                      {monthFilter === '__15days__'
+                        ? 'Last 15 Days'
+                        : monthFilter
+                        ? formatMonthLabel(monthFilter)
+                        : 'All Months'}
+                    </span>
+                    <ChevronDown className={`w-3.5 h-3.5 opacity-60 shrink-0 transition-transform ${openFilterDropdown === 'month' ? 'rotate-180 text-blue-600' : ''}`} />
+                  </button>
 
-                    {openFilterDropdown === 'month' && (
-                      <div
-                        className="absolute right-0 top-full mt-1.5 w-60 max-w-[calc(100vw-2rem)] rounded-2xl bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 shadow-2xl z-50 p-2.5 text-xs box-border"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <div className="flex items-center justify-between pb-2 mb-1.5 border-b border-gray-100 dark:border-zinc-800 px-1">
-                          <span className="font-bold text-gray-800 dark:text-zinc-200 text-xs">Filter Month</span>
-                          {monthFilter && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setMonthFilter('');
-                                setOpenFilterDropdown(null);
-                              }}
-                              className="text-[11px] font-semibold text-red-500 hover:text-red-700 hover:underline cursor-pointer"
-                            >
-                              Clear
-                            </button>
-                          )}
-                        </div>
-                        <div className="max-h-56 overflow-y-auto space-y-0.5">
-                          <div
+                  {openFilterDropdown === 'month' && (
+                    <div
+                      className="absolute right-0 top-full mt-1.5 w-60 max-w-[calc(100vw-2rem)] rounded-2xl bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 shadow-2xl z-50 p-2.5 text-xs box-border"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="flex items-center justify-between pb-2 mb-1.5 border-b border-gray-100 dark:border-zinc-800 px-1">
+                        <span className="font-bold text-gray-800 dark:text-zinc-200 text-xs">Filter Period / Month</span>
+                        {monthFilter && (
+                          <button
+                            type="button"
                             onClick={() => {
                               setMonthFilter('');
                               setOpenFilterDropdown(null);
                             }}
-                            className={`flex items-center justify-between px-2.5 py-2 rounded-xl cursor-pointer transition-colors ${
-                              !monthFilter
-                                ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-bold'
-                                : 'hover:bg-gray-100 dark:hover:bg-zinc-800 text-gray-700 dark:text-zinc-300'
-                            }`}
+                            className="text-[11px] font-semibold text-red-500 hover:text-red-700 hover:underline cursor-pointer"
                           >
-                            <span>All Months</span>
-                            {!monthFilter && <Check className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />}
-                          </div>
-                          {monthOptions.map((m) => {
-                            const isSelected = monthFilter === m;
-                            return (
-                              <div
-                                key={m}
-                                onClick={() => {
-                                  setMonthFilter(m);
-                                  setOpenFilterDropdown(null);
-                                }}
-                                className={`flex items-center justify-between px-2.5 py-2 rounded-xl cursor-pointer transition-colors ${
-                                  isSelected
-                                    ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-bold'
-                                    : 'hover:bg-gray-100 dark:hover:bg-zinc-800 text-gray-700 dark:text-zinc-300'
-                                }`}
-                              >
-                                <div className="flex items-center gap-2 truncate">
-                                  <Calendar className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-blue-600 dark:text-blue-400' : 'text-gray-400'}`} />
-                                  <span className="truncate">{formatMonthLabel(m)}</span>
-                                </div>
-                                {isSelected && <Check className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0 ml-2" />}
-                              </div>
-                            );
-                          })}
-                        </div>
+                            Clear
+                          </button>
+                        )}
                       </div>
-                    )}
-                  </div>
-                )}
+                      <div className="max-h-56 overflow-y-auto space-y-0.5">
+                        <div
+                          onClick={() => {
+                            setMonthFilter('');
+                            setOpenFilterDropdown(null);
+                          }}
+                          className={`flex items-center justify-between px-2.5 py-2 rounded-xl cursor-pointer transition-colors ${
+                            !monthFilter
+                              ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-bold'
+                              : 'hover:bg-gray-100 dark:hover:bg-zinc-800 text-gray-700 dark:text-zinc-300'
+                          }`}
+                        >
+                          <span>All Months</span>
+                          {!monthFilter && <Check className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />}
+                        </div>
+                        <div
+                          onClick={() => {
+                            setMonthFilter('__15days__');
+                            setOpenFilterDropdown(null);
+                          }}
+                          className={`flex items-center justify-between px-2.5 py-2 rounded-xl cursor-pointer transition-colors ${
+                            monthFilter === '__15days__'
+                              ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-bold'
+                              : 'hover:bg-gray-100 dark:hover:bg-zinc-800 text-gray-700 dark:text-zinc-300'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <Clock className={`w-3.5 h-3.5 shrink-0 ${monthFilter === '__15days__' ? 'text-blue-600 dark:text-blue-400' : 'text-gray-400'}`} />
+                            <span>Last 15 Days</span>
+                          </div>
+                          {monthFilter === '__15days__' && <Check className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0 ml-2" />}
+                        </div>
+                        {monthOptions.map((m) => {
+                          const isSelected = monthFilter === m;
+                          return (
+                            <div
+                              key={m}
+                              onClick={() => {
+                                setMonthFilter(m);
+                                setOpenFilterDropdown(null);
+                              }}
+                              className={`flex items-center justify-between px-2.5 py-2 rounded-xl cursor-pointer transition-colors ${
+                                isSelected
+                                  ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-bold'
+                                  : 'hover:bg-gray-100 dark:hover:bg-zinc-800 text-gray-700 dark:text-zinc-300'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 truncate">
+                                <Calendar className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-blue-600 dark:text-blue-400' : 'text-gray-400'}`} />
+                                <span className="truncate">{formatMonthLabel(m)}</span>
+                              </div>
+                              {isSelected && <Check className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0 ml-2" />}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
 
                 {/* Reset Filters Button */}
                 {activeFilterCount > 0 && (
@@ -4842,44 +4999,235 @@ export function InvoiceManager() {
                     </div>
 
                     {/* Preset Dropdown */}
-                    <div className="mb-2.5">
+                    <div className="mb-2.5" ref={consigneeDropdownRef}>
                       <label className="block text-[11px] font-semibold text-gray-600 dark:text-zinc-400 mb-1.5">
-                        Select Consignee Preset:
+                        Select Consignee TO Template (Full Text / Edit / Add):
                       </label>
                       <div className="relative">
-                        <select
-                          value={currentBill.consigneePreset || 'broiler_branch'}
-                          onChange={(e) => {
-                            const presetId = e.target.value;
-                            const found = CONSIGNEE_PRESETS.find((p) => p.id === presetId);
-                            if (found && presetId !== 'custom') {
-                              setCurrentBill({
-                                ...currentBill,
-                                consigneePreset: presetId,
-                                consigneeName: found.name,
-                                consigneeAddress: found.address,
-                                consigneeGst: found.gst,
-                                consigneeOverride: false,
-                              });
-                            } else {
-                              setCurrentBill({
-                                ...currentBill,
-                                consigneePreset: 'custom',
-                                consigneeOverride: true,
-                              });
-                            }
-                          }}
-                          className="w-full appearance-none px-3.5 py-2.5 pr-10 rounded-xl border border-blue-200 dark:border-blue-900/60 bg-white dark:bg-zinc-900 text-gray-900 dark:text-zinc-100 text-sm font-medium shadow-xs hover:border-blue-300 dark:hover:border-blue-800 focus:outline-none focus:border-blue-600 dark:focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all cursor-pointer"
+                        <button
+                          type="button"
+                          onClick={() => setConsigneeDropdownOpen((prev) => !prev)}
+                          className="w-full flex items-start justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-blue-200 dark:border-blue-900/60 bg-white dark:bg-zinc-900 text-gray-900 dark:text-zinc-100 text-xs sm:text-sm font-medium shadow-xs hover:border-blue-400 focus:outline-none focus:border-blue-600 transition-all cursor-pointer text-left"
                         >
-                          {CONSIGNEE_PRESETS.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.label}
-                            </option>
-                          ))}
-                        </select>
-                        <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3.5 text-blue-600 dark:text-blue-400">
-                          <ChevronDown className="w-4 h-4 stroke-[2.25]" />
-                        </div>
+                          <div className="space-y-0.5 whitespace-normal break-words leading-snug">
+                            {currentBill.consigneeOverride ? (
+                              <span className="font-bold text-amber-700 dark:text-amber-300">
+                                Manual / Custom Details: {currentBill.consigneeName || 'Type below'}
+                              </span>
+                            ) : (() => {
+                              const activePreset = consigneePresets.find((p) => p.id === (currentBill.consigneePreset || 'broiler_branch'));
+                              return activePreset ? (
+                                <>
+                                  <div className="font-bold text-gray-900 dark:text-zinc-100">{activePreset.label}</div>
+                                  <div className="text-[11px] text-gray-600 dark:text-zinc-400">
+                                    {activePreset.name} &bull; {activePreset.address} {activePreset.gst ? `(${activePreset.gst})` : ''}
+                                  </div>
+                                </>
+                              ) : (
+                                <span className="font-bold">{currentBill.consigneeName || 'Select Consignee Template...'}</span>
+                              );
+                            })()}
+                          </div>
+                          <ChevronDown className={`w-4 h-4 shrink-0 mt-0.5 text-blue-600 dark:text-blue-400 transition-transform ${consigneeDropdownOpen ? 'rotate-180' : ''}`} />
+                        </button>
+
+                        {consigneeDropdownOpen && (
+                          <div className="absolute left-0 right-0 top-full mt-1.5 rounded-2xl bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 shadow-2xl z-50 p-2.5 space-y-2 max-h-[420px] overflow-y-auto">
+                            {/* Saved Full-Text Templates */}
+                            <div className="space-y-1.5">
+                              {consigneePresets.map((p) => {
+                                const isSelected = !currentBill.consigneeOverride && (currentBill.consigneePreset || 'broiler_branch') === p.id;
+                                const isEditingThis = editingConsigneePresetId === p.id;
+
+                                if (isEditingThis) {
+                                  return (
+                                    <div key={p.id} className="p-2.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/40 border border-blue-300 dark:border-blue-800 space-y-2 text-xs">
+                                      <input
+                                        type="text"
+                                        placeholder="Template Title / Label"
+                                        value={editPresetDraft.label}
+                                        onChange={(e) => setEditPresetDraft({ ...editPresetDraft, label: e.target.value })}
+                                        className="w-full px-2.5 py-1.5 rounded-lg border border-blue-300 dark:border-blue-700 bg-white dark:bg-zinc-900 font-bold"
+                                      />
+                                      <input
+                                        type="text"
+                                        placeholder="Consignee Name"
+                                        value={editPresetDraft.name}
+                                        onChange={(e) => setEditPresetDraft({ ...editPresetDraft, name: e.target.value })}
+                                        className="w-full px-2.5 py-1.5 rounded-lg border border-blue-300 dark:border-blue-700 bg-white dark:bg-zinc-900 uppercase"
+                                      />
+                                      <input
+                                        type="text"
+                                        placeholder="Address / Branch"
+                                        value={editPresetDraft.address}
+                                        onChange={(e) => setEditPresetDraft({ ...editPresetDraft, address: e.target.value })}
+                                        className="w-full px-2.5 py-1.5 rounded-lg border border-blue-300 dark:border-blue-700 bg-white dark:bg-zinc-900 uppercase"
+                                      />
+                                      <input
+                                        type="text"
+                                        placeholder="GST Number"
+                                        value={editPresetDraft.gst}
+                                        onChange={(e) => setEditPresetDraft({ ...editPresetDraft, gst: e.target.value })}
+                                        className="w-full px-2.5 py-1.5 rounded-lg border border-blue-300 dark:border-blue-700 bg-white dark:bg-zinc-900 font-mono"
+                                      />
+                                      <div className="flex justify-end gap-1.5">
+                                        <button
+                                          type="button"
+                                          onClick={() => setEditingConsigneePresetId(null)}
+                                          className="px-2.5 py-1 rounded-lg text-gray-600 dark:text-zinc-300 hover:bg-gray-200 dark:hover:bg-zinc-800 cursor-pointer"
+                                        >
+                                          Cancel
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={handleSaveEditedConsigneeTemplate}
+                                          className="px-3 py-1 rounded-lg bg-blue-600 text-white font-bold hover:bg-blue-700 cursor-pointer"
+                                        >
+                                          Save Template
+                                        </button>
+                                      </div>
+                                    </div>
+                                  );
+                                }
+
+                                return (
+                                  <div
+                                    key={p.id}
+                                    onClick={() => {
+                                      setCurrentBill({
+                                        ...currentBill,
+                                        consigneePreset: p.id,
+                                        consigneeName: p.name,
+                                        consigneeAddress: p.address,
+                                        consigneeGst: p.gst,
+                                        consigneeOverride: false,
+                                      });
+                                      setConsigneeDropdownOpen(false);
+                                    }}
+                                    className={`flex items-start justify-between gap-2 p-2.5 rounded-xl cursor-pointer transition-colors border ${
+                                      isSelected
+                                        ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-300 dark:border-blue-700 text-blue-900 dark:text-blue-100'
+                                        : 'border-transparent hover:bg-gray-100 dark:hover:bg-zinc-800 text-gray-800 dark:text-zinc-200'
+                                    }`}
+                                  >
+                                    <div className="space-y-0.5 text-xs whitespace-normal break-words leading-snug flex-1">
+                                      <div className="font-bold flex items-center gap-1.5">
+                                        <span>{p.label}</span>
+                                        {isSelected && <Check className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />}
+                                      </div>
+                                      <div className="text-[11px] font-semibold text-gray-700 dark:text-zinc-300">{p.name}</div>
+                                      <div className="text-[11px] text-gray-500 dark:text-zinc-400">{p.address}</div>
+                                      {p.gst && (
+                                        <div className="text-[10px] font-mono text-gray-500 dark:text-zinc-400">GST: {p.gst}</div>
+                                      )}
+                                    </div>
+                                    <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setEditingConsigneePresetId(p.id);
+                                          setEditPresetDraft({ ...p });
+                                        }}
+                                        title="Edit template"
+                                        className="p-1.5 rounded-lg text-gray-500 hover:text-blue-600 hover:bg-blue-100 dark:hover:bg-blue-950/60 cursor-pointer"
+                                      >
+                                        <Pencil className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteConsigneeTemplate(p.id)}
+                                        title="Delete template"
+                                        className="p-1.5 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-100 dark:hover:bg-red-950/60 cursor-pointer"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+
+                            {/* Manual Override Option */}
+                            <div
+                              onClick={() => {
+                                setCurrentBill({
+                                  ...currentBill,
+                                  consigneePreset: 'custom',
+                                  consigneeOverride: true,
+                                });
+                                setConsigneeDropdownOpen(false);
+                              }}
+                              className={`flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-bold cursor-pointer border-t border-gray-100 dark:border-zinc-800 pt-2.5 ${
+                                currentBill.consigneeOverride
+                                  ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300'
+                                  : 'text-gray-700 dark:text-zinc-300 hover:bg-gray-100 dark:hover:bg-zinc-800'
+                              }`}
+                            >
+                              <span>Manual / Custom Entry (Type One-Off Details)</span>
+                              {currentBill.consigneeOverride && <Check className="w-3.5 h-3.5" />}
+                            </div>
+
+                            {/* Add New Template Inline Form */}
+                            {isAddingConsigneePreset ? (
+                              <div className="p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-800 space-y-2 text-xs">
+                                <div className="font-bold text-emerald-800 dark:text-emerald-300">Create New Consignee Template</div>
+                                <input
+                                  type="text"
+                                  placeholder="Template Label (e.g. Hatchery - Salem)"
+                                  value={newPresetDraft.label}
+                                  onChange={(e) => setNewPresetDraft({ ...newPresetDraft, label: e.target.value })}
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-zinc-900 font-semibold"
+                                />
+                                <input
+                                  type="text"
+                                  placeholder="Consignee / Company Name *"
+                                  value={newPresetDraft.name}
+                                  onChange={(e) => setNewPresetDraft({ ...newPresetDraft, name: e.target.value })}
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-zinc-900 uppercase"
+                                />
+                                <input
+                                  type="text"
+                                  placeholder="Address / Branch *"
+                                  value={newPresetDraft.address}
+                                  onChange={(e) => setNewPresetDraft({ ...newPresetDraft, address: e.target.value })}
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-zinc-900 uppercase"
+                                />
+                                <input
+                                  type="text"
+                                  placeholder="GST Number (Optional)"
+                                  value={newPresetDraft.gst}
+                                  onChange={(e) => setNewPresetDraft({ ...newPresetDraft, gst: e.target.value })}
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-zinc-900 font-mono"
+                                />
+                                <div className="flex justify-end gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setIsAddingConsigneePreset(false)}
+                                    className="px-2.5 py-1 rounded-lg text-gray-600 dark:text-zinc-300 hover:bg-gray-200 dark:hover:bg-zinc-800 cursor-pointer"
+                                  >
+                                    Cancel
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCreateConsigneeTemplate(newPresetDraft)}
+                                    className="px-3 py-1 rounded-lg bg-emerald-600 text-white font-bold hover:bg-emerald-700 cursor-pointer"
+                                  >
+                                    Save &amp; Select
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setIsAddingConsigneePreset(true)}
+                                className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-xs font-bold cursor-pointer"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                                <span>Add New Consignee Template</span>
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -4944,6 +5292,24 @@ export function InvoiceManager() {
                             placeholder="e.g. 33AAACV7247H1ZB (Nilakkottai)"
                             className="w-full px-3.5 py-2.5 rounded-xl border border-blue-300 dark:border-blue-800 bg-white dark:bg-zinc-900 text-gray-900 dark:text-zinc-100 text-sm font-mono font-medium shadow-xs hover:border-blue-400 dark:hover:border-blue-700 focus:outline-none focus:border-blue-600 dark:focus:border-blue-400 focus:ring-4 focus:ring-blue-500/15 transition-all"
                           />
+                        </div>
+
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleCreateConsigneeTemplate({
+                                label: `${currentBill.consigneeName || 'Template'} - ${currentBill.consigneeAddress || ''}`.trim(),
+                                name: currentBill.consigneeName || '',
+                                address: currentBill.consigneeAddress || '',
+                                gst: currentBill.consigneeGst || '',
+                              })
+                            }
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+                          >
+                            <Save className="w-3.5 h-3.5" />
+                            <span>Save as Reusable Template</span>
+                          </button>
                         </div>
                       </div>
                     )}
@@ -6838,7 +7204,7 @@ export function InvoiceManager() {
                   onChange={(e) => setNewBillConsigneePreset(e.target.value)}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-gray-900 dark:text-white font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                 >
-                  {CONSIGNEE_PRESETS.map((p) => (
+                  {consigneePresets.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.label}
                     </option>

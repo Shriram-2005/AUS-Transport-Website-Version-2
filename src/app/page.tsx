@@ -1,7 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { createClient } from '@/lib/supabase/client';
 import {
   Truck,
   Thermometer,
@@ -25,6 +26,18 @@ import { useTheme } from '@/components/ThemeProvider';
 export default function HomePage() {
   const { theme } = useTheme();
   const isDark = theme === 'dark';
+  const [isSignedIn, setIsSignedIn] = useState(false);
+
+  useEffect(() => {
+    try {
+      const supabase = createClient();
+      supabase.auth.getUser().then(({ data: { user } }) => {
+        setIsSignedIn(Boolean(user));
+      }).catch(() => setIsSignedIn(false));
+    } catch {
+      setIsSignedIn(false);
+    }
+  }, []);
 
   return (
     <div className="min-h-screen flex flex-col relative bg-slate-50 dark:bg-[#060609] text-gray-900 dark:text-zinc-100 transition-colors duration-300">
@@ -90,17 +103,23 @@ export default function HomePage() {
 
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2 pointer-events-auto">
               <Link
-                href="/login"
+                href={isSignedIn ? '/dashboard' : '/login'}
                 className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-black text-white dark:bg-white dark:text-black font-bold text-sm hover:opacity-90 active:scale-[0.98] transition-all shadow-lg"
               >
-                <span>Operations Portal Login</span>
+                <span>{isSignedIn ? 'Open Fleet Dashboard' : 'Sign In to Fleet Console'}</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
               <a
                 href="#services"
                 className="inline-flex items-center gap-2 px-6 py-3 rounded-xl border border-black/20 dark:border-white/20 bg-white/80 dark:bg-zinc-900/80 backdrop-blur-md text-gray-900 dark:text-white font-bold text-sm hover:bg-black/5 dark:hover:bg-white/10 transition-all"
               >
-                <span>Explore Fleet Capabilities</span>
+                <span>Explore Chick Transport Services</span>
+              </a>
+              <a
+                href="#workflow"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-black/15 dark:border-white/15 bg-white/65 dark:bg-zinc-900/65 backdrop-blur-md text-gray-800 dark:text-zinc-200 font-bold text-sm hover:bg-black/5 dark:hover:bg-white/10 transition-all"
+              >
+                <span>See Dispatch Process</span>
               </a>
             </div>
 
@@ -235,7 +254,7 @@ export default function HomePage() {
         </section>
 
         {/* SECTION 4: CLIMATE & BIOSECURITY ENGINEERING */}
-        <section className="py-12 sm:py-16 px-4 sm:px-6 md:px-10 max-w-6xl mx-auto pointer-events-auto">
+        <section id="environment" className="py-12 sm:py-16 px-4 sm:px-6 md:px-10 max-w-6xl mx-auto pointer-events-auto">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-10 items-center">
             <div className="p-6 sm:p-8 rounded-3xl border border-black/10 dark:border-white/10 bg-white/75 dark:bg-zinc-900/70 backdrop-blur-md space-y-4">
               <span className="text-xs font-bold uppercase tracking-widest text-purple-600 dark:text-purple-400">
@@ -302,7 +321,7 @@ export default function HomePage() {
         </section>
 
         {/* SECTION 5: HATCHERY DISPATCH WORKFLOW */}
-        <section className="py-12 sm:py-16 px-4 sm:px-6 md:px-10 border-y border-black/10 dark:border-white/10 bg-white/55 dark:bg-zinc-950/55 backdrop-blur-md pointer-events-auto">
+        <section id="workflow" className="py-12 sm:py-16 px-4 sm:px-6 md:px-10 border-y border-black/10 dark:border-white/10 bg-white/55 dark:bg-zinc-950/55 backdrop-blur-md pointer-events-auto">
           <div className="max-w-6xl mx-auto space-y-8">
             <div className="text-center max-w-2xl mx-auto space-y-2">
               <span className="text-xs font-bold uppercase tracking-widest text-blue-600 dark:text-blue-400">
@@ -352,7 +371,7 @@ export default function HomePage() {
         </section>
 
         {/* SECTION 6: FLEET CONFIGURATIONS */}
-        <section className="py-12 sm:py-16 px-4 sm:px-6 md:px-10 max-w-6xl mx-auto space-y-8 pointer-events-auto">
+        <section id="fleet" className="py-12 sm:py-16 px-4 sm:px-6 md:px-10 max-w-6xl mx-auto space-y-8 pointer-events-auto">
           <div className="max-w-2xl space-y-2 p-5 rounded-2xl bg-white/75 dark:bg-zinc-900/70 backdrop-blur-md border border-black/10 dark:border-white/10">
             <span className="text-xs font-bold uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
               Fleet Configurations
@@ -430,18 +449,18 @@ export default function HomePage() {
 
             <div className="flex flex-wrap items-center gap-3 shrink-0">
               <Link
-                href="/login"
+                href={isSignedIn ? '/dashboard' : '/login'}
                 className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-black text-white dark:bg-white dark:text-black font-bold text-sm hover:opacity-90 active:scale-[0.98] transition-all shadow-md"
               >
-                <span>Sign In to Console</span>
+                <span>{isSignedIn ? 'Open Fleet Dashboard' : 'Sign In to Console'}</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
-              <Link
-                href="/dashboard"
+              <a
+                href="#fleet"
                 className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-black/20 dark:border-white/25 bg-black/5 dark:bg-white/10 text-gray-900 dark:text-white font-bold text-sm hover:bg-black/10 dark:hover:bg-white/20 transition-all"
               >
-                <span>Open Dashboard</span>
-              </Link>
+                <span>View Fleet Capacity</span>
+              </a>
             </div>
           </div>
         </section>
@@ -461,11 +480,14 @@ export default function HomePage() {
             <a href="#services" className="hover:text-black dark:hover:text-white transition-colors">
               Services
             </a>
-            <Link href="/login" className="hover:text-black dark:hover:text-white transition-colors">
-              Login
-            </Link>
-            <Link href="/dashboard" className="hover:text-black dark:hover:text-white transition-colors">
-              Dashboard
+            <a href="#workflow" className="hover:text-black dark:hover:text-white transition-colors">
+              Workflow
+            </a>
+            <a href="#fleet" className="hover:text-black dark:hover:text-white transition-colors">
+              Fleet
+            </a>
+            <Link href={isSignedIn ? '/dashboard' : '/login'} className="hover:text-black dark:hover:text-white transition-colors">
+              {isSignedIn ? 'Dashboard' : 'Login'}
             </Link>
           </div>
           <p className="font-mono text-[11px]">
