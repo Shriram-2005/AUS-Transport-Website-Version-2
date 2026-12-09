@@ -54,6 +54,12 @@ export default function LoginPage() {
         return;
       }
 
+      try {
+        sessionStorage.setItem('aus_session_alive', '1');
+        sessionStorage.setItem('aus_splash_done', '1');
+      } catch {
+        // Ignore storage errors
+      }
       setSuccess(dict.auth.successMessage);
       router.push('/dashboard');
       router.refresh();

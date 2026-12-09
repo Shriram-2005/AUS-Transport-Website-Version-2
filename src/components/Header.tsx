@@ -55,10 +55,19 @@ export function Header() {
   }, []);
 
   const handleSignOut = async () => {
+    try {
+      sessionStorage.removeItem('aus_session_alive');
+      sessionStorage.removeItem('aus_splash_done');
+    } catch {
+      // Ignore storage errors
+    }
     const supabase = createClient();
     await supabase.auth.signOut();
     setUserEmail(null);
-    router.push('/');
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('aus:trigger-splash'));
+    }
+    router.replace('/');
     router.refresh();
   };
 

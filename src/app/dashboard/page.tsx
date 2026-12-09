@@ -132,18 +132,27 @@ export default function DashboardPage() {
 
   useEffect(() => {
     try {
+      const hasActiveSession =
+        typeof window !== 'undefined' && sessionStorage.getItem('aus_session_alive') === '1';
       const supabase = createClient();
+
+      if (!hasActiveSession) {
+        supabase.auth.signOut().catch(() => {});
+        router.replace('/');
+        return;
+      }
+
       supabase.auth.getUser()
         .then(({ data: { user } }) => {
           if (!user) {
-            router.push('/login');
+            router.replace('/');
           } else {
             setUserEmail(user.email ?? null);
             setLoading(false);
           }
         })
         .catch(() => {
-          router.push('/login');
+          router.replace('/');
           setLoading(false);
         });
 
@@ -151,7 +160,7 @@ export default function DashboardPage() {
         data: { subscription },
       } = supabase.auth.onAuthStateChange((_event, session) => {
         if (!session) {
-          router.push('/login');
+          router.replace('/');
         } else {
           setUserEmail(session.user.email ?? null);
           setLoading(false);
@@ -160,15 +169,24 @@ export default function DashboardPage() {
 
       return () => subscription.unsubscribe();
     } catch {
-      router.push('/login');
+      router.replace('/');
       setLoading(false);
     }
   }, [router]);
 
   const handleLogout = async () => {
+    try {
+      sessionStorage.removeItem('aus_session_alive');
+      sessionStorage.removeItem('aus_splash_done');
+    } catch {
+      // Ignore storage errors
+    }
     const supabase = createClient();
     await supabase.auth.signOut();
-    router.push('/login');
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('aus:trigger-splash'));
+    }
+    router.replace('/');
     router.refresh();
   };
 
