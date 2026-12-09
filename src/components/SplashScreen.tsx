@@ -160,13 +160,30 @@ export function SplashScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (visible) {
+      const prevHtmlOverflow = document.documentElement.style.overflow;
+      const prevBodyOverflow = document.body.style.overflow;
+      const prevBodyTouch = document.body.style.touchAction;
+      document.documentElement.style.overflow = 'hidden';
+      document.body.style.overflow = 'hidden';
+      document.body.style.touchAction = 'none';
+      return () => {
+        document.documentElement.style.overflow = prevHtmlOverflow;
+        document.body.style.overflow = prevBodyOverflow;
+        document.body.style.touchAction = prevBodyTouch;
+      };
+    }
+  }, [visible]);
+
   if (!visible) return null;
 
   return (
     <div
       aria-label="Loading AUS Transport"
-      style={{ backgroundColor: 'rgba(11, 13, 19, 0.96)' }}
-      className={`fixed inset-0 z-[200] flex items-center justify-center px-6 backdrop-blur-sm transition-opacity duration-300 ${
+      style={{ backgroundColor: '#0b0d13' }}
+      className={`fixed inset-0 z-[200] flex items-center justify-center px-6 overflow-hidden touch-none overscroll-none transition-opacity duration-300 ${
         fadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
