@@ -1,7 +1,8 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/ThemeProvider";
+import { PwaManager } from "@/components/PwaManager";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -13,12 +14,33 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#09090b" },
+  ],
+};
+
 export const metadata: Metadata = {
   title: "AUS Transport",
-  description: "AUS Transport Website",
+  description:
+    "Climate-controlled day-old chicks logistics, fleet management, invoicing, and master trip sheet operations console.",
+  applicationName: "AUS Transport",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "AUS Transport",
+  },
   icons: {
-    icon: "/images/logo.png",
-    apple: "/images/logo.png",
+    icon: [
+      { url: "/icons/icon-192x192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512x512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
 };
 
@@ -32,6 +54,7 @@ export default function RootLayout({
       <body className="antialiased min-h-screen" suppressHydrationWarning>
         <ThemeProvider>
           {children}
+          <PwaManager />
         </ThemeProvider>
       </body>
     </html>
