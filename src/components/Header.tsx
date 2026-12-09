@@ -82,7 +82,7 @@ export function Header() {
         prefetch={false}
         className="text-lg sm:text-xl md:text-2xl font-bold tracking-tight text-black dark:text-white no-underline select-none"
       >
-        <BrandLogo size="md" label={dict.brand.name} />
+        <BrandLogo size="header" label={dict.brand.name} />
       </Link>
 
       <div className="flex items-center gap-4">

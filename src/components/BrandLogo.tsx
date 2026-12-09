@@ -3,18 +3,24 @@
 import React, { useState } from 'react';
 import { Truck } from 'lucide-react';
 
+export type BrandLogoSize = 'sm' | 'md' | 'lg' | 'header' | 'dashboard' | 'footer' | 'hero';
+
 interface BrandLogoProps {
-  size?: 'sm' | 'md' | 'lg';
+  size?: BrandLogoSize;
   showText?: boolean;
   label?: string;
   className?: string;
   textClassName?: string;
 }
 
-const HEIGHT_CLASSES: Record<'sm' | 'md' | 'lg', string> = {
-  sm: 'h-7 sm:h-8 w-auto',
-  md: 'h-9 sm:h-11 w-auto',
-  lg: 'h-12 sm:h-14 w-auto',
+const SIZE_CLASSES: Record<BrandLogoSize, string> = {
+  sm: 'h-[clamp(1.65rem,2.6vw,2.25rem)] w-auto',
+  md: 'h-[clamp(2.15rem,4vw,3.25rem)] w-auto',
+  lg: 'h-[clamp(2.75rem,5.5vw,4.5rem)] w-auto',
+  header: 'h-[clamp(2.25rem,4.5vw,3.5rem)] w-auto',
+  dashboard: 'h-[clamp(1.85rem,3vw,2.75rem)] w-auto',
+  footer: 'h-[clamp(1.85rem,3vw,2.5rem)] w-auto',
+  hero: 'h-[clamp(3rem,6.5vw,5.25rem)] w-auto',
 };
 
 export function BrandLogo({
@@ -33,7 +39,7 @@ export function BrandLogo({
           src="/images/logo.png"
           alt={label}
           onError={() => setImgError(true)}
-          className={`${HEIGHT_CLASSES[size]} object-contain select-none`}
+          className={`${SIZE_CLASSES[size]} max-w-full object-contain select-none`}
         />
       </span>
     );

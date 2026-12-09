@@ -470,9 +470,9 @@ export default function HomePage() {
       {/* FOOTER */}
       <footer className="relative z-10 border-t border-black/10 dark:border-white/10 bg-white/80 dark:bg-black/80 backdrop-blur-md py-8 px-4 sm:px-6 md:px-10">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-gray-600 dark:text-zinc-400">
-          <div className="flex items-center gap-2 font-bold text-gray-900 dark:text-white">
-            <BrandLogo size="sm" showText={false} />
-            <span>AUS Transport &middot; Day-Old Chicks Logistics</span>
+          <div className="flex items-center gap-2.5 font-bold text-gray-900 dark:text-white">
+            <BrandLogo size="footer" showText={false} />
+            <span>&middot; Day-Old Chicks Logistics</span>
           </div>
           <div className="flex flex-wrap items-center gap-5 font-semibold">
             <Link href="/" className="hover:text-black dark:hover:text-white transition-colors">
