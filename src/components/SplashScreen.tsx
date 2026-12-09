@@ -68,25 +68,37 @@ export function SplashScreen() {
     const hasActiveSession = sessionStorage.getItem(SESSION_ALIVE_KEY) === '1';
     const splashAlreadyDone = sessionStorage.getItem(SPLASH_DONE_KEY) === '1';
 
-    const resetSessionAndGoHome = async () => {
+    const resetSessionAndGoHome = async (forceRedirectToHome: boolean) => {
       try {
         sessionStorage.removeItem(SESSION_ALIVE_KEY);
-        sessionStorage.removeItem(SPLASH_DONE_KEY);
         const supabase = createClient();
         await supabase.auth.signOut();
       } catch {
         // Ignore signOut errors
       }
-      if (pathname !== '/') {
+      if (forceRedirectToHome && pathname !== '/') {
         router.replace('/');
       }
     };
 
-    // On fresh launch, reload, or missing active session: clear any persisted login,
-    // route to landing page, and play the 3-second splash screen.
-    if (isReload || !hasActiveSession) {
-      resetSessionAndGoHome();
+    // Clear any stale login if no active session or on reload.
+    // Never block /login when the user navigates there to sign in; only redirect /dashboard (or /login on hard reload).
+    if (isReload) {
+      try {
+        sessionStorage.removeItem(SPLASH_DONE_KEY);
+      } catch {
+        // Ignore
+      }
+      resetSessionAndGoHome(pathname !== '/');
       runSplashAnimation();
+    } else if (!hasActiveSession) {
+      const shouldRedirectHome = Boolean(pathname && pathname.startsWith('/dashboard'));
+      resetSessionAndGoHome(shouldRedirectHome);
+      if (!splashAlreadyDone) {
+        runSplashAnimation();
+      } else {
+        setVisible(false);
+      }
     } else if (!splashAlreadyDone) {
       runSplashAnimation();
     } else {
@@ -122,7 +134,12 @@ export function SplashScreen() {
           const hiddenAt = Number(sessionStorage.getItem(BG_HIDDEN_AT_KEY) || 0);
           sessionStorage.removeItem(BG_HIDDEN_AT_KEY);
           if (hiddenAt && Date.now() - hiddenAt > BACKGROUND_TIMEOUT_MS) {
-            resetSessionAndGoHome();
+            try {
+              sessionStorage.removeItem(SPLASH_DONE_KEY);
+            } catch {
+              // Ignore
+            }
+            resetSessionAndGoHome(true);
             runSplashAnimation();
           }
         } catch {
@@ -165,21 +182,16 @@ export function SplashScreen() {
           className="h-14 sm:h-16 w-auto object-contain"
         />
 
-        {/* Minimalist Truck on Thin Road Line */}
+        {/* Minimalist Truck Gliding Along Thin Road Line */}
         <div className="w-full pt-3">
           <div className="relative w-full">
             <div
               style={{ left: `${truckLeftPercent}%` }}
-              className="absolute -top-5 flex items-center justify-center text-white/90"
+              className="absolute -top-5 flex items-center justify-center text-white/95"
             >
               <Truck className="w-4 h-4" />
             </div>
-            <div className="w-full h-[2px] rounded-full bg-white/15 overflow-hidden">
-              <div
-                style={{ width: `${progress}%` }}
-                className="h-full rounded-full bg-white/85"
-              />
-            </div>
+            <div className="w-full h-[1.5px] rounded-full bg-white/20" />
           </div>
         </div>
       </div>
