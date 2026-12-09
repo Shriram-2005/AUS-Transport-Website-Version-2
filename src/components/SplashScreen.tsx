@@ -2,7 +2,6 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { Truck } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 
 const SPLASH_DURATION_MS = 3000;
@@ -163,9 +162,6 @@ export function SplashScreen() {
 
   if (!visible) return null;
 
-  // Keep truck icon smoothly aligned along the minimalist road line
-  const truckLeftPercent = Math.min(93, Math.max(0, progress * 0.93));
-
   return (
     <div
       aria-label="Loading AUS Transport"
@@ -174,7 +170,7 @@ export function SplashScreen() {
         fadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
-      <div className="w-full max-w-[260px] sm:max-w-[300px] flex flex-col items-center gap-6 select-none">
+      <div className="w-full max-w-[240px] sm:max-w-[280px] flex flex-col items-center gap-6 select-none">
         {/* Centered Brand Logo */}
         <img
           src="/images/logo.png"
@@ -182,17 +178,12 @@ export function SplashScreen() {
           className="h-14 sm:h-16 w-auto object-contain"
         />
 
-        {/* Minimalist Truck Gliding Along Thin Road Line */}
-        <div className="w-full pt-3">
-          <div className="relative w-full">
-            <div
-              style={{ left: `${truckLeftPercent}%` }}
-              className="absolute -top-5 flex items-center justify-center text-white/95"
-            >
-              <Truck className="w-4 h-4" />
-            </div>
-            <div className="w-full h-[1.5px] rounded-full bg-white/20" />
-          </div>
+        {/* Minimalist Progress Bar */}
+        <div className="w-full h-[3px] rounded-full bg-white/15 overflow-hidden">
+          <div
+            style={{ width: `${progress}%` }}
+            className="h-full rounded-full bg-white/90"
+          />
         </div>
       </div>
     </div>
