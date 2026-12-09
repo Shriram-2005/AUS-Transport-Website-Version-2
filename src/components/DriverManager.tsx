@@ -22,6 +22,7 @@ import {
   ChevronRight,
   ArrowUp,
   ArrowDown,
+  Loader2,
 } from 'lucide-react';
 import {
   Driver,
@@ -52,6 +53,31 @@ import {
 import { KpiDashboardBar } from './KpiDashboardBar';
 import { KpiCardDefinition } from '@/lib/kpiManager';
 
+export interface DriverAdvance {
+  id: string;
+  driverId: string;
+  driverName: string;
+  monthKey: string;
+  amount: number;
+  notes?: string;
+  advanceDate?: string;
+  createdAt?: string;
+}
+
+const formatMonthLabelFromKey = (monthKey: string): string => {
+  const [yrStr, moStr] = monthKey.split('-');
+  const yr = parseInt(yrStr, 10);
+  const mo = parseInt(moStr, 10);
+  if (!yr || !mo) return monthKey;
+  const date = new Date(yr, mo - 1, 1);
+  return date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+};
+
+const getCurrentMonthKey = (): string => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+};
+
 export function DriverManager() {
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [bills, setBills] = useState<BillData[]>([]);
@@ -69,6 +95,15 @@ export function DriverManager() {
   const [editingDriver, setEditingDriver] = useState<Driver | null>(null);
   const [quickRateDriver, setQuickRateDriver] = useState<Driver | null>(null);
   const [deletingDriver, setDeletingDriver] = useState<Driver | null>(null);
+
+  // Driver Advance states
+  const [driverAdvances, setDriverAdvances] = useState<DriverAdvance[]>([]);
+  const [quickAdvanceDriver, setQuickAdvanceDriver] = useState<Driver | null>(null);
+  const [advanceMonthKey, setAdvanceMonthKey] = useState<string>(getCurrentMonthKey);
+  const [advanceAmount, setAdvanceAmount] = useState<string>('');
+  const [advanceNotes, setAdvanceNotes] = useState<string>('');
+  const [advanceSaving, setAdvanceSaving] = useState<boolean>(false);
+  const [advanceError, setAdvanceError] = useState<string | null>(null);
 
   // Form states
   const [formDriverName, setFormDriverName] = useState('');
@@ -178,6 +213,27 @@ export function DriverManager() {
           };
         });
         setBills(loaded);
+      }
+
+      // Sync driver advances from Supabase
+      const { data: advData, error: advErr } = await supabase
+        .from('driver_advances')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (!advErr && advData) {
+        setDriverAdvances(
+          advData.map((a: any) => ({
+            id: a.id,
+            driverId: a.driver_id || '',
+            driverName: a.driver_name || '',
+            monthKey: a.month_key || '',
+            amount: Number(a.amount) || 0,
+            notes: a.notes || '',
+            advanceDate: a.advance_date || '',
+            createdAt: a.created_at || '',
+          }))
+        );
       }
     } catch (err) {
       console.error('Error refreshing drivers from Supabase:', err);
@@ -472,6 +528,114 @@ export function DriverManager() {
     setQuickRateDriver(driver);
     setQuickRateValue(String(driver.ratePerKm || 2.50));
     setActiveMenuId(null);
+  };
+
+  // Helper: get advances for a driver & monthKey
+  const getDriverMonthAdvances = useCallback(
+    (driver: Driver, monthKey: string): DriverAdvance[] => {
+      const nameLower = driver.name.trim().toLowerCase();
+      return driverAdvances.filter(
+        (a) =>
+          a.monthKey === monthKey &&
+          ((a.driverId && a.driverId === driver.id) ||
+            a.driverName.trim().toLowerCase() === nameLower)
+      );
+    },
+    [driverAdvances]
+  );
+
+  // Open Quick Advance Modal
+  const handleOpenQuickAdvance = (driver: Driver) => {
+    const monthlyStats = calculateDriverMonthlyStats(driver, bills);
+    const defaultMonth =
+      monthlyStats.length > 0 ? monthlyStats[0].monthKey : getCurrentMonthKey();
+    setQuickAdvanceDriver(driver);
+    setAdvanceMonthKey(defaultMonth);
+    setAdvanceAmount('');
+    setAdvanceNotes('');
+    setAdvanceError(null);
+    setActiveMenuId(null);
+  };
+
+  // Submit New Driver Advance
+  const handleQuickAdvanceSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickAdvanceDriver || !advanceMonthKey) return;
+
+    const amt = parseFloat(advanceAmount);
+    if (isNaN(amt) || amt <= 0) {
+      setAdvanceError('Please enter a valid advance amount greater than 0.');
+      return;
+    }
+
+    setAdvanceSaving(true);
+    setAdvanceError(null);
+    try {
+      const supabase = createClient();
+      const todayStr = new Date().toISOString().split('T')[0];
+      const { data, error } = await supabase
+        .from('driver_advances')
+        .insert([
+          {
+            driver_id: quickAdvanceDriver.id,
+            driver_name: quickAdvanceDriver.name,
+            month_key: advanceMonthKey,
+            amount: amt,
+            notes: advanceNotes.trim(),
+            advance_date: todayStr,
+          },
+        ])
+        .select('*')
+        .single();
+
+      if (error) {
+        setAdvanceError(
+          error.message.includes('driver_advances')
+            ? 'Table driver_advances not found in Supabase. Please run Section 20 of schema.sql.'
+            : error.message
+        );
+        return;
+      }
+
+      if (data) {
+        const created: DriverAdvance = {
+          id: data.id,
+          driverId: data.driver_id || quickAdvanceDriver.id,
+          driverName: data.driver_name || quickAdvanceDriver.name,
+          monthKey: data.month_key || advanceMonthKey,
+          amount: Number(data.amount) || amt,
+          notes: data.notes || '',
+          advanceDate: data.advance_date || todayStr,
+          createdAt: data.created_at || new Date().toISOString(),
+        };
+        setDriverAdvances((prev) => [created, ...prev]);
+        setAdvanceAmount('');
+        setAdvanceNotes('');
+      }
+    } catch (err: any) {
+      setAdvanceError(err?.message || 'Failed to save advance amount.');
+    } finally {
+      setAdvanceSaving(false);
+    }
+  };
+
+  // Delete an Advance entry
+  const handleDeleteAdvance = async (advanceId: string) => {
+    try {
+      const supabase = createClient();
+      const { error } = await supabase
+        .from('driver_advances')
+        .delete()
+        .eq('id', advanceId);
+
+      if (!error) {
+        setDriverAdvances((prev) => prev.filter((a) => a.id !== advanceId));
+      } else {
+        setAdvanceError(error.message);
+      }
+    } catch (err: any) {
+      setAdvanceError(err?.message || 'Failed to delete advance entry.');
+    }
   };
 
   // Submit Quick Rate Update
@@ -803,6 +967,16 @@ export function DriverManager() {
                             <span>Quick Change Rate</span>
                           </button>
 
+                          {/* Advance Paid Option */}
+                          <button
+                            type="button"
+                            onClick={() => handleOpenQuickAdvance(driver)}
+                            className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-gray-700 dark:text-zinc-200 hover:bg-amber-50 dark:hover:bg-amber-950/50 hover:text-amber-600 dark:hover:text-amber-400 rounded-lg transition-colors cursor-pointer text-left"
+                          >
+                            <Wallet className="w-3.5 h-3.5" />
+                            <span>Advance Paid (₹)</span>
+                          </button>
+
                           {/* Reorder Card Position */}
                           <div className="pt-1 mt-1 border-t border-gray-100 dark:border-zinc-800">
                             <button
@@ -868,38 +1042,94 @@ export function DriverManager() {
                   </div>
 
                   <div className="overflow-x-auto rounded-xl border border-gray-200/80 dark:border-zinc-800 bg-gray-50/60 dark:bg-zinc-800/30">
-                    <table className="w-full text-[clamp(0.65rem,1vw,0.75rem)]">
-                      <thead>
-                        <tr className="border-b border-gray-200/80 dark:border-zinc-800 text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400 bg-gray-100/70 dark:bg-zinc-800/60">
-                          <th className="py-2.5 px-3.5 text-left font-semibold">Month</th>
-                          <th className="py-2.5 px-3.5 text-center font-semibold">KMs Driven</th>
-                          <th className="py-2.5 px-3.5 text-right font-semibold">Salary Earned</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-100 dark:divide-zinc-800/60">
-                        {monthlyStats.length === 0 ? (
-                          <tr>
-                            <td colSpan={3} className="py-3 px-3.5 text-center text-[11px] text-gray-400 dark:text-zinc-500 italic">
-                              No trips recorded for this driver yet
-                            </td>
-                          </tr>
-                        ) : (
-                          monthlyStats.map((stat) => (
-                            <tr key={stat.monthKey} className="hover:bg-emerald-50/30 dark:hover:bg-emerald-950/10 transition-colors">
-                              <td className="py-2.5 px-3.5 font-medium text-gray-800 dark:text-zinc-200">
-                                {stat.monthLabel}
-                              </td>
-                              <td className="py-2.5 px-3.5 text-center font-mono font-medium text-gray-700 dark:text-zinc-300">
-                                {stat.totalKm.toLocaleString('en-IN')} KM
-                              </td>
-                              <td className="py-2.5 px-3.5 text-right font-mono font-bold text-emerald-700 dark:text-emerald-400">
-                                ₹{Math.round(stat.totalSalary).toLocaleString('en-IN')}
-                              </td>
+                    {(() => {
+                      // Merge trip months and any advance-only months
+                      const driverNameLower = driver.name.trim().toLowerCase();
+                      const advanceOnlyMonthKeys = Array.from(
+                        new Set(
+                          driverAdvances
+                            .filter(
+                              (a) =>
+                                (a.driverId && a.driverId === driver.id) ||
+                                a.driverName.trim().toLowerCase() === driverNameLower
+                            )
+                            .map((a) => a.monthKey)
+                            .filter((mk) => mk && !monthlyStats.some((s) => s.monthKey === mk))
+                        )
+                      );
+                      const mergedStats = [
+                        ...monthlyStats,
+                        ...advanceOnlyMonthKeys.map((mk) => ({
+                          monthKey: mk,
+                          monthLabel: formatMonthLabelFromKey(mk),
+                          totalKm: 0,
+                          totalSalary: 0,
+                          tripCount: 0,
+                        })),
+                      ].sort((a, b) => b.monthKey.localeCompare(a.monthKey));
+
+                      return (
+                        <table className="w-full text-[clamp(0.65rem,1vw,0.75rem)]">
+                          <thead>
+                            <tr className="border-b border-gray-200/80 dark:border-zinc-800 text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400 bg-gray-100/70 dark:bg-zinc-800/60">
+                              <th className="py-2.5 px-2.5 sm:px-3 text-left font-semibold">Month</th>
+                              <th className="py-2.5 px-2 sm:px-2.5 text-center font-semibold">KMs</th>
+                              <th className="py-2.5 px-2 sm:px-2.5 text-right font-semibold">Salary</th>
+                              <th className="py-2.5 px-2 sm:px-2.5 text-right font-semibold">Advance</th>
+                              <th className="py-2.5 px-2.5 sm:px-3 text-right font-semibold">Net Pay</th>
                             </tr>
-                          ))
-                        )}
-                      </tbody>
-                    </table>
+                          </thead>
+                          <tbody className="divide-y divide-gray-100 dark:divide-zinc-800/60">
+                            {mergedStats.length === 0 ? (
+                              <tr>
+                                <td colSpan={5} className="py-3 px-3.5 text-center text-[11px] text-gray-400 dark:text-zinc-500 italic">
+                                  No trips recorded for this driver yet
+                                </td>
+                              </tr>
+                            ) : (
+                              mergedStats.map((stat) => {
+                                const monthAdvs = getDriverMonthAdvances(driver, stat.monthKey);
+                                const advanceSum = monthAdvs.reduce((sum, a) => sum + (Number(a.amount) || 0), 0);
+                                const grossSalary = Math.round(stat.totalSalary);
+                                const netSalary = grossSalary - Math.round(advanceSum);
+
+                                return (
+                                  <tr key={stat.monthKey} className="hover:bg-emerald-50/30 dark:hover:bg-emerald-950/10 transition-colors">
+                                    <td className="py-2.5 px-2.5 sm:px-3 font-medium text-gray-800 dark:text-zinc-200 whitespace-nowrap">
+                                      {stat.monthLabel}
+                                    </td>
+                                    <td className="py-2.5 px-2 sm:px-2.5 text-center font-mono font-medium text-gray-700 dark:text-zinc-300 whitespace-nowrap">
+                                      {stat.totalKm.toLocaleString('en-IN')}
+                                    </td>
+                                    <td className="py-2.5 px-2 sm:px-2.5 text-right font-mono font-semibold text-gray-800 dark:text-zinc-200 whitespace-nowrap">
+                                      ₹{grossSalary.toLocaleString('en-IN')}
+                                    </td>
+                                    <td className="py-2.5 px-2 sm:px-2.5 text-right font-mono font-semibold whitespace-nowrap">
+                                      {advanceSum > 0 ? (
+                                        <span className="text-amber-600 dark:text-amber-400">
+                                          -₹{Math.round(advanceSum).toLocaleString('en-IN')}
+                                        </span>
+                                      ) : (
+                                        <span className="text-gray-400 dark:text-zinc-600">₹0</span>
+                                      )}
+                                    </td>
+                                    <td
+                                      className={`py-2.5 px-2.5 sm:px-3 text-right font-mono font-bold whitespace-nowrap ${
+                                        netSalary < 0
+                                          ? 'text-rose-600 dark:text-rose-400'
+                                          : 'text-emerald-700 dark:text-emerald-400'
+                                      }`}
+                                    >
+                                      {netSalary < 0 ? '-' : ''}₹{Math.abs(netSalary).toLocaleString('en-IN')}
+                                    </td>
+                                  </tr>
+                                );
+                              })
+                            )}
+                          </tbody>
+                        </table>
+                      );
+                    })()}
                   </div>
                 </div>
               </div>
@@ -1122,6 +1352,192 @@ export function DriverManager() {
           </div>
         </div>
       )}
+
+      {/* =========================================================================
+          DRIVER ADVANCE PAID MODAL
+      ========================================================================= */}
+      {quickAdvanceDriver && (() => {
+        const monthlyStats = calculateDriverMonthlyStats(quickAdvanceDriver, bills);
+        const selectedStat = monthlyStats.find((s) => s.monthKey === advanceMonthKey);
+        const grossSalary = Math.round(selectedStat?.totalSalary || 0);
+        const monthAdvs = getDriverMonthAdvances(quickAdvanceDriver, advanceMonthKey);
+        const totalAdvance = Math.round(monthAdvs.reduce((sum, a) => sum + (Number(a.amount) || 0), 0));
+        const netPayable = grossSalary - totalAdvance;
+
+        return (
+          <div className="fixed inset-0 !m-0 z-[80] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+            <div className="w-full max-w-md rounded-2xl bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 p-5 sm:p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto">
+              <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-zinc-800">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-900 flex items-center justify-center text-amber-600 dark:text-amber-400">
+                    <Wallet className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-gray-900 dark:text-white leading-tight">
+                      Driver Advance Paid
+                    </h3>
+                    <p className="text-[11px] text-gray-500 dark:text-zinc-400 font-medium">
+                      {quickAdvanceDriver.name}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setQuickAdvanceDriver(null)}
+                  className="p-1 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-zinc-200 hover:bg-gray-100 dark:hover:bg-zinc-800 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Month Picker + Salary vs Advance Calculation */}
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 dark:text-zinc-300 mb-1.5">
+                    Select Salary Month
+                  </label>
+                  <input
+                    type="month"
+                    value={advanceMonthKey}
+                    onChange={(e) => setAdvanceMonthKey(e.target.value)}
+                    className="w-full px-3.5 py-2 rounded-xl border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs sm:text-sm font-semibold text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-gray-50 dark:bg-zinc-800/60 border border-gray-200 dark:border-zinc-800 text-center">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400">
+                      Salary
+                    </p>
+                    <p className="text-xs sm:text-sm font-mono font-bold text-gray-900 dark:text-zinc-100 mt-0.5">
+                      ₹{grossSalary.toLocaleString('en-IN')}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400">
+                      Advance
+                    </p>
+                    <p className="text-xs sm:text-sm font-mono font-bold text-amber-600 dark:text-amber-400 mt-0.5">
+                      -₹{totalAdvance.toLocaleString('en-IN')}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400">
+                      Net Pay
+                    </p>
+                    <p
+                      className={`text-xs sm:text-sm font-mono font-extrabold mt-0.5 ${
+                        netPayable < 0
+                          ? 'text-rose-600 dark:text-rose-400'
+                          : 'text-emerald-600 dark:text-emerald-400'
+                      }`}
+                    >
+                      {netPayable < 0 ? '-' : ''}₹{Math.abs(netPayable).toLocaleString('en-IN')}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {advanceError && (
+                <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-xs text-rose-700 dark:text-rose-300 font-medium">
+                  {advanceError}
+                </div>
+              )}
+
+              {/* Add Advance Form */}
+              <form onSubmit={handleQuickAdvanceSubmit} className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 dark:text-zinc-300 mb-1.5">
+                    Advance Amount Paid (₹) *
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-bold text-gray-500">₹</span>
+                    <input
+                      type="number"
+                      step="1"
+                      min="1"
+                      required
+                      autoFocus
+                      placeholder="e.g. 2000"
+                      value={advanceAmount}
+                      onWheel={(e) => e.currentTarget.blur()}
+                      onChange={(e) => setAdvanceAmount(e.target.value)}
+                      className="w-full pl-8 pr-3.5 py-2.5 rounded-xl border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-sm font-mono font-bold text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 dark:text-zinc-300 mb-1.5">
+                    Note (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Paid via UPI / Cash"
+                    value={advanceNotes}
+                    onChange={(e) => setAdvanceNotes(e.target.value)}
+                    className="w-full px-3.5 py-2 rounded-xl border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs sm:text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setQuickAdvanceDriver(null)}
+                    className="px-4 py-2 rounded-xl border border-gray-300 dark:border-zinc-700 text-xs font-semibold text-gray-700 dark:text-zinc-300 hover:bg-gray-100 dark:hover:bg-zinc-800 transition-all cursor-pointer"
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={advanceSaving}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white text-xs font-semibold shadow-xs transition-all cursor-pointer"
+                  >
+                    {advanceSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>{advanceSaving ? 'Saving...' : 'Save Advance'}</span>
+                  </button>
+                </div>
+              </form>
+
+              {/* Existing Advances List for Selected Month */}
+              {monthAdvs.length > 0 && (
+                <div className="pt-3 border-t border-gray-100 dark:border-zinc-800 space-y-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400">
+                    Recorded Advances ({formatMonthLabelFromKey(advanceMonthKey)})
+                  </p>
+                  <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                    {monthAdvs.map((adv) => (
+                      <div
+                        key={adv.id}
+                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-gray-50 dark:bg-zinc-800/60 border border-gray-200/80 dark:border-zinc-800 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
+                            ₹{Math.round(adv.amount).toLocaleString('en-IN')}
+                          </span>
+                          {adv.notes && (
+                            <span className="text-gray-500 dark:text-zinc-400 ml-2 truncate">
+                              &bull; {adv.notes}
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteAdvance(adv.id)}
+                          title="Delete advance entry"
+                          className="p-1 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* =========================================================================
           DELETE CONFIRMATION MODAL

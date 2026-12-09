@@ -924,6 +924,59 @@ DROP POLICY IF EXISTS "Allow anon delete documents" ON public.documents;
 CREATE POLICY "Allow anon delete documents"
   ON public.documents FOR DELETE TO anon USING (true);
 
+-- ============================================================================
+-- 20. Driver Advances Table (Monthly Salary Advances Paid to Drivers)
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS public.driver_advances (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  driver_id UUID REFERENCES public.drivers(id) ON DELETE CASCADE,
+  driver_name TEXT NOT NULL,
+  month_key TEXT NOT NULL, -- Format: YYYY-MM (e.g., 2026-11)
+  amount NUMERIC NOT NULL DEFAULT 0,
+  notes TEXT DEFAULT '',
+  advance_date TEXT DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
+);
+
+CREATE INDEX IF NOT EXISTS idx_driver_advances_driver_month
+  ON public.driver_advances(driver_id, month_key);
+
+ALTER TABLE public.driver_advances ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Allow authenticated read driver_advances" ON public.driver_advances;
+CREATE POLICY "Allow authenticated read driver_advances"
+  ON public.driver_advances FOR SELECT TO authenticated USING (true);
+
+DROP POLICY IF EXISTS "Allow authenticated insert driver_advances" ON public.driver_advances;
+CREATE POLICY "Allow authenticated insert driver_advances"
+  ON public.driver_advances FOR INSERT TO authenticated WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Allow authenticated update driver_advances" ON public.driver_advances;
+CREATE POLICY "Allow authenticated update driver_advances"
+  ON public.driver_advances FOR UPDATE TO authenticated USING (true);
+
+DROP POLICY IF EXISTS "Allow authenticated delete driver_advances" ON public.driver_advances;
+CREATE POLICY "Allow authenticated delete driver_advances"
+  ON public.driver_advances FOR DELETE TO authenticated USING (true);
+
+DROP POLICY IF EXISTS "Allow anon read driver_advances" ON public.driver_advances;
+CREATE POLICY "Allow anon read driver_advances"
+  ON public.driver_advances FOR SELECT TO anon USING (true);
+
+DROP POLICY IF EXISTS "Allow anon insert driver_advances" ON public.driver_advances;
+CREATE POLICY "Allow anon insert driver_advances"
+  ON public.driver_advances FOR INSERT TO anon WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Allow anon update driver_advances" ON public.driver_advances;
+CREATE POLICY "Allow anon update driver_advances"
+  ON public.driver_advances FOR UPDATE TO anon USING (true);
+
+DROP POLICY IF EXISTS "Allow anon delete driver_advances" ON public.driver_advances;
+CREATE POLICY "Allow anon delete driver_advances"
+  ON public.driver_advances FOR DELETE TO anon USING (true);
+
+
 
 
 
