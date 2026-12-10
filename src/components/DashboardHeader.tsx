@@ -17,7 +17,6 @@ import {
   Clock,
   Save,
   AlertCircle,
-  ArrowLeft,
   MoreVertical
 } from 'lucide-react';
 import { checkDbConnection } from '@/lib/supabase/dbHealth';
@@ -173,24 +172,6 @@ export function DashboardHeader({
           ) : (
             <Menu className="w-5 h-5 transition-transform duration-200" />
           )}
-        </button>
-
-        {/* Dedicated Back Button to return to where user came from */}
-        <button
-          type="button"
-          onClick={() => {
-            if (typeof window !== 'undefined' && window.history.length > 1) {
-              window.history.back();
-            } else {
-              window.location.href = '/dashboard';
-            }
-          }}
-          aria-label="Back to previous page"
-          title="Go back to where you came from"
-          className="inline-flex items-center justify-center gap-1.5 w-9 h-9 sm:w-auto sm:px-2.5 sm:py-1.5 rounded-xl border border-black/15 dark:border-white/15 text-black dark:text-white bg-transparent hover:bg-black/5 dark:hover:bg-white/10 transition-all cursor-pointer text-xs font-semibold select-none active:scale-95 shrink-0"
-        >
-          <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
-          <span className="hidden md:inline">Back</span>
         </button>
 
         <Link

@@ -6717,86 +6717,112 @@ export function InvoiceManager() {
             )}
           </div>
 
-          {/* 3 Floating FABs in Vertical Stack when Clicked */}
+          {/* 3 Floating FABs in Vertical Stack with Smooth Open/Close Transition */}
           <div className="no-print fixed bottom-6 right-6 z-50 flex flex-col items-end gap-3 select-none">
-            {fabOpen && (
-              <div className="flex flex-col items-end gap-3 animate-in fade-in slide-in-from-bottom-3 duration-200">
-                {/* 1. TOP FAB: Save the invoice */}
-                <div className="flex items-center gap-2.5">
-                  <span className="bg-black text-white dark:bg-white dark:text-black text-xs font-semibold px-2.5 py-1 rounded-md shadow-md whitespace-nowrap">
-                    {saving ? 'Saving...' : saveIndicator === 'saved' ? 'Saved' : 'Save Bill'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleSaveBill}
-                    disabled={saving}
-                    aria-label="Save Bill"
-                    className={`w-12 h-12 rounded-full shadow-lg flex items-center justify-center transition-all duration-200 cursor-pointer active:scale-95 ${
-                      saveIndicator === 'saved'
-                        ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                        : 'bg-black text-white hover:bg-neutral-800 dark:bg-white dark:text-black dark:hover:bg-neutral-200'
-                    }`}
-                  >
-                    {saving ? (
-                      <Loader2 className="w-5 h-5 animate-spin text-white dark:text-black" />
-                    ) : saveIndicator === 'saved' ? (
-                      <CheckCircle2 className="w-5 h-5 text-white" />
-                    ) : (
-                      <Save className="w-5 h-5 text-white dark:text-black" />
-                    )}
-                  </button>
-                </div>
-
-                {/* 2. MIDDLE FAB: Prints */}
-                <div className="flex items-center gap-2.5">
-                  <span className="bg-black text-white dark:bg-white dark:text-black text-xs font-semibold px-2.5 py-1 rounded-md shadow-md whitespace-nowrap">
-                    Print Bill
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handlePrint()}
-                    aria-label="Print Bill"
-                    className="w-12 h-12 rounded-full bg-black text-white hover:bg-neutral-800 dark:bg-white dark:text-black dark:hover:bg-neutral-200 shadow-lg flex items-center justify-center transition-all duration-200 cursor-pointer active:scale-95"
-                  >
-                    <Printer className="w-5 h-5 text-white dark:text-black" />
-                  </button>
-                </div>
-
-                {/* 3. BOTTOM FAB: Takes to the invoice page */}
-                <div className="flex items-center gap-2.5">
-                  <span className="bg-black text-white dark:bg-white dark:text-black text-xs font-semibold px-2.5 py-1 rounded-md shadow-md whitespace-nowrap">
-                    Back to Invoices
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (typeof window !== 'undefined' && window.history.length > 1) {
-                        window.history.back();
-                      } else {
-                        closeEditor();
-                      }
-                    }}
-                    aria-label="Back to Invoices"
-                    className="w-12 h-12 rounded-full bg-black text-white hover:bg-neutral-800 dark:bg-white dark:text-black dark:hover:bg-neutral-200 shadow-lg flex items-center justify-center transition-all duration-200 cursor-pointer active:scale-95"
-                  >
-                    <ArrowLeft className="w-5 h-5 text-white dark:text-black" />
-                  </button>
-                </div>
+            <div
+              aria-hidden={!fabOpen}
+              className={`flex flex-col items-end gap-3 transition-all duration-300 ease-out origin-bottom ${
+                fabOpen
+                  ? 'opacity-100 translate-y-0 scale-100 pointer-events-auto'
+                  : 'opacity-0 translate-y-4 scale-95 pointer-events-none'
+              }`}
+            >
+              {/* 1. TOP FAB: Save the invoice */}
+              <div
+                style={{ transitionDelay: fabOpen ? '80ms' : '0ms' }}
+                className={`flex items-center gap-2.5 transition-all duration-200 ease-out ${
+                  fabOpen ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'
+                }`}
+              >
+                <span className="bg-black text-white dark:bg-white dark:text-black text-xs font-semibold px-2.5 py-1 rounded-md shadow-md whitespace-nowrap">
+                  {saving ? 'Saving...' : saveIndicator === 'saved' ? 'Saved' : 'Save Bill'}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleSaveBill}
+                  disabled={saving || !fabOpen}
+                  tabIndex={fabOpen ? 0 : -1}
+                  aria-label="Save Bill"
+                  className={`w-12 h-12 rounded-full shadow-lg flex items-center justify-center transition-all duration-200 cursor-pointer active:scale-95 ${
+                    saveIndicator === 'saved'
+                      ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                      : 'bg-black text-white hover:bg-neutral-800 dark:bg-white dark:text-black dark:hover:bg-neutral-200'
+                  }`}
+                >
+                  {saving ? (
+                    <Loader2 className="w-5 h-5 animate-spin text-white dark:text-black" />
+                  ) : saveIndicator === 'saved' ? (
+                    <CheckCircle2 className="w-5 h-5 text-white" />
+                  ) : (
+                    <Save className="w-5 h-5 text-white dark:text-black" />
+                  )}
+                </button>
               </div>
-            )}
+
+              {/* 2. MIDDLE FAB: Prints */}
+              <div
+                style={{ transitionDelay: fabOpen ? '40ms' : '30ms' }}
+                className={`flex items-center gap-2.5 transition-all duration-200 ease-out ${
+                  fabOpen ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'
+                }`}
+              >
+                <span className="bg-black text-white dark:bg-white dark:text-black text-xs font-semibold px-2.5 py-1 rounded-md shadow-md whitespace-nowrap">
+                  Print Bill
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handlePrint()}
+                  disabled={!fabOpen}
+                  tabIndex={fabOpen ? 0 : -1}
+                  aria-label="Print Bill"
+                  className="w-12 h-12 rounded-full bg-black text-white hover:bg-neutral-800 dark:bg-white dark:text-black dark:hover:bg-neutral-200 shadow-lg flex items-center justify-center transition-all duration-200 cursor-pointer active:scale-95"
+                >
+                  <Printer className="w-5 h-5 text-white dark:text-black" />
+                </button>
+              </div>
+
+              {/* 3. BOTTOM FAB: Takes to the invoice page */}
+              <div
+                style={{ transitionDelay: fabOpen ? '0ms' : '60ms' }}
+                className={`flex items-center gap-2.5 transition-all duration-200 ease-out ${
+                  fabOpen ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'
+                }`}
+              >
+                <span className="bg-black text-white dark:bg-white dark:text-black text-xs font-semibold px-2.5 py-1 rounded-md shadow-md whitespace-nowrap">
+                  Back to Invoices
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (typeof window !== 'undefined' && window.history.length > 1) {
+                      window.history.back();
+                    } else {
+                      closeEditor();
+                    }
+                  }}
+                  disabled={!fabOpen}
+                  tabIndex={fabOpen ? 0 : -1}
+                  aria-label="Back to Invoices"
+                  className="w-12 h-12 rounded-full bg-black text-white hover:bg-neutral-800 dark:bg-white dark:text-black dark:hover:bg-neutral-200 shadow-lg flex items-center justify-center transition-all duration-200 cursor-pointer active:scale-95"
+                >
+                  <ArrowLeft className="w-5 h-5 text-white dark:text-black" />
+                </button>
+              </div>
+            </div>
 
             {/* Trigger Button: Click to toggle the 3 vertical FABs */}
             <button
               type="button"
               onClick={() => setFabOpen((prev) => !prev)}
               aria-label="Toggle Actions Menu"
-              className="w-14 h-14 rounded-full bg-black text-white hover:bg-neutral-800 dark:bg-white dark:text-black dark:hover:bg-neutral-200 shadow-2xl flex items-center justify-center active:scale-95 transition-all duration-200 cursor-pointer"
+              aria-expanded={fabOpen}
+              className="w-14 h-14 rounded-full bg-black text-white hover:bg-neutral-800 dark:bg-white dark:text-black dark:hover:bg-neutral-200 shadow-2xl flex items-center justify-center active:scale-95 transition-all duration-300 cursor-pointer"
             >
-              {fabOpen ? (
-                <X className="w-6 h-6 text-white dark:text-black" />
-              ) : (
-                <Plus className="w-6 h-6 text-white dark:text-black" />
-              )}
+              <Plus
+                className={`w-6 h-6 text-white dark:text-black transition-transform duration-300 ease-out ${
+                  fabOpen ? 'rotate-45' : 'rotate-0'
+                }`}
+              />
             </button>
           </div>
         </div>
