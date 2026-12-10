@@ -95,12 +95,12 @@ export default function LoginPage() {
           </div>
 
           {/* Login Card */}
-          <div className="border border-black/10 dark:border-white/10 rounded-2xl p-6 sm:p-8 bg-white/50 dark:bg-black/50 backdrop-blur-sm shadow-sm">
+          <div className="border border-gray-200 dark:border-zinc-800 rounded-2xl p-6 sm:p-8 bg-white dark:bg-zinc-900/95 backdrop-blur-sm shadow-lg">
             <div className="mb-8 text-center">
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight mb-2">
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight mb-2 text-gray-900 dark:text-white">
                 {dict.auth.title}
               </h1>
-              <p className="text-sm text-black/60 dark:text-white/60">
+              <p className="text-sm text-gray-600 dark:text-zinc-400">
                 {dict.auth.subtitle}
               </p>
             </div>
@@ -130,12 +130,12 @@ export default function LoginPage() {
               <div>
                 <label
                   htmlFor="email"
-                  className="block text-sm font-medium mb-2 text-black/80 dark:text-white/80"
+                  className="block text-sm font-medium mb-2 text-gray-700 dark:text-zinc-200"
                 >
                   {dict.auth.emailLabel}
                 </label>
                 <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-black/40 dark:text-white/40">
+                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-400 dark:text-zinc-400">
                     <Mail className="w-4 h-4" />
                   </div>
                   <input
@@ -146,7 +146,7 @@ export default function LoginPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder={dict.auth.emailPlaceholder}
-                    className="w-full pl-10 pr-4 py-3 rounded-xl border border-black/15 dark:border-white/15 bg-transparent text-black dark:text-white placeholder:text-black/30 dark:placeholder:text-white/30 text-sm focus:outline-none focus:ring-2 focus:ring-black dark:focus:ring-white transition-all"
+                    className="w-full pl-10 pr-4 py-3 rounded-xl border border-gray-300 dark:border-zinc-700 bg-gray-50 dark:bg-zinc-950 text-gray-900 dark:text-zinc-100 placeholder:text-gray-400 dark:placeholder:text-zinc-500 text-sm focus:outline-none focus:border-blue-600 dark:focus:border-cyan-400 focus:ring-2 focus:ring-blue-600/20 dark:focus:ring-cyan-400/20 transition-all"
                   />
                 </div>
               </div>
@@ -155,12 +155,12 @@ export default function LoginPage() {
               <div>
                 <label
                   htmlFor="password"
-                  className="block text-sm font-medium mb-2 text-black/80 dark:text-white/80"
+                  className="block text-sm font-medium mb-2 text-gray-700 dark:text-zinc-200"
                 >
                   {dict.auth.passwordLabel}
                 </label>
                 <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-black/40 dark:text-white/40">
+                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-400 dark:text-zinc-400">
                     <Lock className="w-4 h-4" />
                   </div>
                   <input
@@ -171,13 +171,13 @@ export default function LoginPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={dict.auth.passwordPlaceholder}
-                    className="w-full pl-10 pr-12 py-3 rounded-xl border border-black/15 dark:border-white/15 bg-transparent text-black dark:text-white placeholder:text-black/30 dark:placeholder:text-white/30 text-sm focus:outline-none focus:ring-2 focus:ring-black dark:focus:ring-white transition-all"
+                    className="w-full pl-10 pr-12 py-3 rounded-xl border border-gray-300 dark:border-zinc-700 bg-gray-50 dark:bg-zinc-950 text-gray-900 dark:text-zinc-100 placeholder:text-gray-400 dark:placeholder:text-zinc-500 text-sm focus:outline-none focus:border-blue-600 dark:focus:border-cyan-400 focus:ring-2 focus:ring-blue-600/20 dark:focus:ring-cyan-400/20 transition-all"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
                     aria-label={showPassword ? dict.auth.hidePassword : dict.auth.showPassword}
-                    className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-black/40 dark:text-white/40 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
+                    className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-gray-400 dark:text-zinc-400 hover:text-gray-700 dark:hover:text-zinc-100 transition-colors cursor-pointer"
                   >
                     {showPassword ? (
                       <EyeOff className="w-4 h-4" />

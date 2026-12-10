@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
+import { useTheme } from '@/components/ThemeProvider';
 
 const SPLASH_DURATION_MS = 3000;
 const SESSION_ALIVE_KEY = 'aus_session_alive';
@@ -13,6 +14,8 @@ const BACKGROUND_TIMEOUT_MS = 2 * 60 * 1000; // 2 minutes in background resets s
 export function SplashScreen() {
   const router = useRouter();
   const pathname = usePathname();
+  const { theme } = useTheme();
+  const isDark = theme === 'dark';
   const [visible, setVisible] = useState<boolean>(true);
   const [fadingOut, setFadingOut] = useState<boolean>(false);
   const [progress, setProgress] = useState<number>(0);
@@ -182,7 +185,7 @@ export function SplashScreen() {
   return (
     <div
       aria-label="Loading AUS Transport"
-      style={{ backgroundColor: '#0b0d13' }}
+      style={{ backgroundColor: isDark ? '#0b0d13' : '#ffffff' }}
       className={`fixed inset-0 z-[200] flex items-center justify-center px-6 overflow-hidden touch-none overscroll-none transition-opacity duration-300 ${
         fadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
@@ -196,10 +199,14 @@ export function SplashScreen() {
         />
 
         {/* Minimalist Progress Bar */}
-        <div className="w-full h-[3px] rounded-full bg-white/15 overflow-hidden">
+        <div
+          className={`w-full h-[3px] rounded-full overflow-hidden ${
+            isDark ? 'bg-white/15' : 'bg-black/15'
+          }`}
+        >
           <div
             style={{ width: `${progress}%` }}
-            className="h-full rounded-full bg-white/90"
+            className={`h-full rounded-full ${isDark ? 'bg-white/90' : 'bg-zinc-900'}`}
           />
         </div>
       </div>
