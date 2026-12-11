@@ -51,11 +51,15 @@ export default function LoginPage() {
         // Ignore storage errors
       }
       setSuccess(dict.auth.successMessage);
-      router.push('/dashboard');
-      router.refresh();
+      router.replace('/dashboard');
+      // Safety fallback in case client-side router transition stalls
+      setTimeout(() => {
+        if (typeof window !== 'undefined' && window.location.pathname === '/login') {
+          window.location.assign('/dashboard');
+        }
+      }, 1200);
     } catch {
       setError(dict.auth.errorMessage);
-    } finally {
       setLoading(false);
     }
   };
