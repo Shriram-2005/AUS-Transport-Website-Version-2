@@ -6437,29 +6437,35 @@ export function InvoiceManager() {
                       <span className="block text-[8px] font-bold text-black uppercase tracking-wider mb-1">
                         CONSIGNOR (FROM)
                       </span>
-                      <p className="font-bold uppercase leading-tight text-black text-[10px]">
-                        VENKATESHWARA HATCHERIES PVT LTD.
-                      </p>
-                      <p className="text-[9px] text-gray-800 mt-0.5 uppercase leading-tight font-medium">
-                        NELLAKOTTAI HATCHERIES, DINDUGUL DT. TN.
-                      </p>
-                      <p className="text-[9px] font-bold mt-0.5 text-black">GST: 33AAACV7247H1ZB</p>
+                      <div className="flex flex-col gap-1 leading-[1.3]">
+                        <p className="m-0 font-bold uppercase leading-[1.3] text-black text-[10px]">
+                          VENKATESHWARA HATCHERIES PVT LTD.
+                        </p>
+                        <p className="m-0 text-[9px] text-gray-800 uppercase leading-[1.3] font-medium">
+                          NELLAKOTTAI HATCHERIES, DINDUGUL DT. TN.
+                        </p>
+                        <p className="m-0 text-[9px] font-bold leading-[1.3] text-black">
+                          GST: 33AAACV7247H1ZB
+                        </p>
+                      </div>
                     </div>
                     <div>
                       <span className="block text-[8px] font-bold text-black uppercase tracking-wider mb-1">
                         CONSIGNEE (TO)
                       </span>
-                      <p className="font-bold uppercase leading-tight text-black text-[10px]">
-                        {currentBill.consigneeName || 'VENKATESHWARA HATCHERIES PVT LTD.'}
-                      </p>
-                      <p className="text-[9px] text-gray-800 mt-0.5 uppercase leading-tight font-medium">
-                        {currentBill.consigneeAddress || 'BROILER BRANCH, TN, KA, AP & KL'}
-                      </p>
-                      <p className="text-[9px] font-bold mt-0.5 text-black">
-                        {currentBill.consigneeGst
-                          ? (currentBill.consigneeGst.startsWith('GST:') ? currentBill.consigneeGst : `GST: ${currentBill.consigneeGst}`)
-                          : 'GST: 33AAACV7247H1ZB (Nilakkottai)'}
-                      </p>
+                      <div className="flex flex-col gap-1 leading-[1.3]">
+                        <p className="m-0 font-bold uppercase leading-[1.3] text-black text-[10px]">
+                          {currentBill.consigneeName || 'VENKATESHWARA HATCHERIES PVT LTD.'}
+                        </p>
+                        <p className="m-0 text-[9px] text-gray-800 uppercase leading-[1.3] font-medium">
+                          {currentBill.consigneeAddress || 'BROILER BRANCH, TN, KA, AP & KL'}
+                        </p>
+                        <p className="m-0 text-[9px] font-bold leading-[1.3] text-black">
+                          {currentBill.consigneeGst
+                            ? (currentBill.consigneeGst.startsWith('GST:') ? currentBill.consigneeGst : `GST: ${currentBill.consigneeGst}`)
+                            : 'GST: 33AAACV7247H1ZB (Nilakkottai)'}
+                        </p>
+                      </div>
                     </div>
                   </div>
 
