@@ -2390,46 +2390,49 @@ export function InvoiceManager() {
       setView('editor');
     }
 
-    setTimeout(() => {
-      const previewEl = document.getElementById('previewContent');
-      if (!previewEl) {
-        isPrintingRef.current = false;
-        window.print();
-        return;
-      }
+    // Safety unlock in case browser never fires afterprint
+    const safetyUnlockTimer = setTimeout(() => {
+      isPrintingRef.current = false;
+    }, 3000);
 
-      // Check if an existing print frame exists
-      let printFrame = document.getElementById('aus_invoice_print_frame') as HTMLIFrameElement | null;
-      if (printFrame) {
-        try {
-          printFrame.remove();
-        } catch {}
-      }
+    const startPrintWithPreview = (previewEl: HTMLElement) => {
+      try {
+        // Remove any previous print frame
+        const existingFrame = document.getElementById('aus_invoice_print_frame');
+        if (existingFrame) {
+          try {
+            existingFrame.remove();
+          } catch {}
+        }
 
-      printFrame = document.createElement('iframe');
-      printFrame.id = 'aus_invoice_print_frame';
-      printFrame.style.position = 'fixed';
-      printFrame.style.right = '0';
-      printFrame.style.bottom = '0';
-      printFrame.style.width = '0';
-      printFrame.style.height = '0';
-      printFrame.style.border = 'none';
-      printFrame.style.visibility = 'hidden';
-      document.body.appendChild(printFrame);
+        const printFrame = document.createElement('iframe');
+        printFrame.id = 'aus_invoice_print_frame';
+        // Keep real A4 dimensions off-screen so browsers never suppress print() on 0x0 hidden frames
+        printFrame.style.position = 'fixed';
+        printFrame.style.left = '-9999px';
+        printFrame.style.top = '0';
+        printFrame.style.width = '210mm';
+        printFrame.style.height = '297mm';
+        printFrame.style.border = 'none';
+        printFrame.style.opacity = '0';
+        printFrame.style.pointerEvents = 'none';
+        document.body.appendChild(printFrame);
 
-      const frameDoc = printFrame.contentWindow?.document;
-      if (!frameDoc) {
-        isPrintingRef.current = false;
-        window.print();
-        return;
-      }
+        const frameWin = printFrame.contentWindow;
+        const frameDoc = frameWin?.document;
+        if (!frameWin || !frameDoc) {
+          clearTimeout(safetyUnlockTimer);
+          isPrintingRef.current = false;
+          window.print();
+          return;
+        }
 
-      const styleTags = Array.from(document.querySelectorAll('style, link[rel="stylesheet"]'))
-        .map((el) => el.outerHTML)
-        .join('\n');
+        const styleTags = Array.from(document.querySelectorAll('style, link[rel="stylesheet"]'))
+          .map((el) => el.outerHTML)
+          .join('\n');
 
-      frameDoc.open();
-      frameDoc.write(`<!DOCTYPE html>
+        frameDoc.open();
+        frameDoc.write(`<!DOCTYPE html>
 <html>
   <head>
     <meta charset="utf-8">
@@ -2497,57 +2500,87 @@ export function InvoiceManager() {
     ${previewEl.outerHTML}
   </body>
 </html>`);
-      frameDoc.close();
+        frameDoc.close();
 
-      let hasTriggeredPrint = false;
-      let fallbackTimer: NodeJS.Timeout | null = null;
+        let hasTriggeredPrint = false;
+        let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
 
-      const doPrint = () => {
-        if (hasTriggeredPrint) return;
-        hasTriggeredPrint = true;
-        if (fallbackTimer) {
-          clearTimeout(fallbackTimer);
-          fallbackTimer = null;
-        }
+        const cleanupAfterPrint = () => {
+          clearTimeout(safetyUnlockTimer);
+          isPrintingRef.current = false;
+        };
+        frameWin.addEventListener('afterprint', cleanupAfterPrint, { once: true });
 
-        setTimeout(() => {
-          try {
-            printFrame?.contentWindow?.focus();
-            printFrame?.contentWindow?.print();
-          } catch {
-            window.print();
-          } finally {
-            setTimeout(() => {
-              try {
-                printFrame?.remove();
-              } catch {}
-              isPrintingRef.current = false;
-            }, 1000);
+        const doPrint = () => {
+          if (hasTriggeredPrint) return;
+          hasTriggeredPrint = true;
+          if (fallbackTimer) {
+            clearTimeout(fallbackTimer);
+            fallbackTimer = null;
           }
-        }, 150);
-      };
 
-      const imgs = Array.from(frameDoc.images);
-      if (imgs.length === 0) {
-        doPrint();
-      } else {
-        let loaded = 0;
-        imgs.forEach((img) => {
-          if (img.complete) {
+          setTimeout(() => {
+            try {
+              frameWin.focus();
+              frameWin.print();
+            } catch {
+              window.print();
+            } finally {
+              // Unlock shortly after print() returns so rapid retries work even if afterprint doesn't fire
+              setTimeout(() => {
+                clearTimeout(safetyUnlockTimer);
+                isPrintingRef.current = false;
+              }, 400);
+            }
+          }, 80);
+        };
+
+        const imgs = Array.from(frameDoc.images);
+        if (imgs.length === 0) {
+          doPrint();
+        } else {
+          let loaded = 0;
+          const onImgSettled = () => {
             loaded++;
-            if (loaded === imgs.length) doPrint();
-          } else {
-            img.onload = img.onerror = () => {
-              loaded++;
-              if (loaded === imgs.length) doPrint();
-            };
-          }
-        });
-        fallbackTimer = setTimeout(() => {
-          if (!hasTriggeredPrint) doPrint();
-        }, 500);
+            if (loaded >= imgs.length) doPrint();
+          };
+          imgs.forEach((img) => {
+            if (img.complete) {
+              onImgSettled();
+            } else {
+              img.addEventListener('load', onImgSettled, { once: true });
+              img.addEventListener('error', onImgSettled, { once: true });
+            }
+          });
+          fallbackTimer = setTimeout(() => {
+            if (!hasTriggeredPrint) doPrint();
+          }, 600);
+        }
+      } catch {
+        clearTimeout(safetyUnlockTimer);
+        isPrintingRef.current = false;
+        window.print();
       }
-    }, billToPrint || view !== 'editor' ? 150 : 50);
+    };
+
+    // Wait until #previewContent is mounted in the DOM (handles switching from list view to editor view reliably)
+    const startedAt = Date.now();
+    const waitForPreview = () => {
+      const previewEl = document.getElementById('previewContent');
+      if (previewEl) {
+        startPrintWithPreview(previewEl);
+        return;
+      }
+      if (Date.now() - startedAt < 1200) {
+        requestAnimationFrame(waitForPreview);
+      } else {
+        clearTimeout(safetyUnlockTimer);
+        isPrintingRef.current = false;
+        window.print();
+      }
+    };
+
+    setTimeout(waitForPreview, isBill || view !== 'editor' ? 80 : 0);
   };
 
   // Keyboard shortcut Ctrl+P / Cmd+P in editor view
