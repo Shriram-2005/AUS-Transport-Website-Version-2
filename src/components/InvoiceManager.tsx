@@ -2720,6 +2720,14 @@ export function InvoiceManager() {
           pixelRatio: 2,
           backgroundColor: '#ffffff',
           cacheBust: true,
+          width: node.offsetWidth,
+          height: node.offsetHeight,
+          style: {
+            boxShadow: 'none',
+            border: 'none',
+            margin: '0',
+            transform: 'none',
+          },
         });
 
         const pdf = new jsPDF({
