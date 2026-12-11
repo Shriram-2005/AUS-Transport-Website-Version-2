@@ -437,17 +437,54 @@ export function InvoiceManager() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    let localParsed: ConsigneePresetItem[] | null = null;
     try {
       const saved = localStorage.getItem(CONSIGNEE_PRESETS_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
+          localParsed = parsed;
           setConsigneePresets(parsed);
         }
       }
     } catch {
       // Ignore storage errors
     }
+
+    // Load Consignee TO Templates from Supabase (persisted across devices)
+    (async () => {
+      try {
+        const supabase = createClient();
+        const { data, error } = await supabase
+          .from('trip_sheet_cell_values')
+          .select('value')
+          .eq('row_key', '__consignee_presets__')
+          .eq('column_key', 'list')
+          .maybeSingle();
+
+        if (!error && data?.value) {
+          const parsed = JSON.parse(data.value);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setConsigneePresets(parsed);
+            try {
+              localStorage.setItem(CONSIGNEE_PRESETS_STORAGE_KEY, JSON.stringify(parsed));
+            } catch {}
+          }
+        } else if (!error && localParsed && localParsed.length > 0) {
+          await supabase.from('trip_sheet_cell_values').upsert(
+            {
+              row_key: '__consignee_presets__',
+              column_key: 'list',
+              value: JSON.stringify(localParsed),
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'row_key,column_key' }
+          );
+        }
+      } catch {
+        // Fallback to local cache if offline
+      }
+    })();
   }, []);
 
   useEffect(() => {
@@ -472,6 +509,23 @@ export function InvoiceManager() {
         // Ignore storage errors
       }
     }
+    // Sync Consignee TO Templates to Supabase
+    void (async () => {
+      try {
+        const supabase = createClient();
+        await supabase.from('trip_sheet_cell_values').upsert(
+          {
+            row_key: '__consignee_presets__',
+            column_key: 'list',
+            value: JSON.stringify(next),
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'row_key,column_key' }
+        );
+      } catch {
+        // Ignore network errors
+      }
+    })();
   };
 
   const handleCreateConsigneeTemplate = (draft: { label: string; name: string; address: string; gst: string }) => {

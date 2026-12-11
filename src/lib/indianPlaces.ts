@@ -1,5 +1,6 @@
 // Comprehensive Indian Places and Cities dataset with progressive search & intelligent ranking
 import rawIndianPlaces from './indianPlacesData.json';
+import { createClient } from '@/lib/supabase/client';
 
 export interface IndianPlace {
   name: string;
@@ -7,6 +8,25 @@ export interface IndianPlace {
 }
 
 const CUSTOM_STORAGE_KEY = 'aus_user_custom_places';
+const SUPABASE_ROW_KEY = '__custom_places__';
+const SUPABASE_COL_KEY = 'list';
+
+async function syncCustomPlacesToSupabase(customs: IndianPlace[]): Promise<void> {
+  try {
+    const supabase = createClient();
+    await supabase.from('trip_sheet_cell_values').upsert(
+      {
+        row_key: SUPABASE_ROW_KEY,
+        column_key: SUPABASE_COL_KEY,
+        value: JSON.stringify(customs),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'row_key,column_key' }
+    );
+  } catch {
+    // Ignore network/offline errors
+  }
+}
 
 // Initialize with the 2,234+ bundled Indian places
 let allPlaces: IndianPlace[] = rawIndianPlaces as IndianPlace[];
@@ -40,6 +60,7 @@ export function addCustomIndianPlace(name: string, state = ''): void {
     if (!allPlaces.some((p) => p.name.toLowerCase() === trimmed.toLowerCase())) {
       allPlaces = [newPlace, ...allPlaces];
     }
+    void syncCustomPlacesToSupabase(updated);
   }
 }
 
@@ -56,6 +77,7 @@ export function editCustomIndianPlace(oldName: string, newName: string): void {
   allPlaces = allPlaces.map((p) =>
     p.name.toLowerCase() === oldName.toLowerCase() ? { ...p, name: cleanNew } : p
   );
+  void syncCustomPlacesToSupabase(updated);
 }
 
 export function deleteCustomIndianPlace(name: string): void {
@@ -67,10 +89,36 @@ export function deleteCustomIndianPlace(name: string): void {
   allPlaces = allPlaces.filter(
     (p) => !(p.name.toLowerCase() === name.toLowerCase() && (p.state === 'Saved Place' || p.state === ''))
   );
+  void syncCustomPlacesToSupabase(updated);
 }
 
 export async function initializeIndianPlaces(): Promise<IndianPlace[]> {
-  const customs = loadCustomPlaces();
+  let customs = loadCustomPlaces();
+
+  try {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from('trip_sheet_cell_values')
+      .select('value')
+      .eq('row_key', SUPABASE_ROW_KEY)
+      .eq('column_key', SUPABASE_COL_KEY)
+      .maybeSingle();
+
+    if (!error && data?.value) {
+      const parsed = JSON.parse(data.value);
+      if (Array.isArray(parsed)) {
+        customs = parsed;
+        try {
+          localStorage.setItem(CUSTOM_STORAGE_KEY, JSON.stringify(customs));
+        } catch {}
+      }
+    } else if (!error && customs.length > 0) {
+      await syncCustomPlacesToSupabase(customs);
+    }
+  } catch {
+    // Fallback to localStorage cache if offline
+  }
+
   if (customs.length > 0) {
     const seen = new Set<string>();
     const merged: IndianPlace[] = [];
