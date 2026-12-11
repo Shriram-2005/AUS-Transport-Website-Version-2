@@ -49,7 +49,11 @@ import {
   Receipt,
   Clock,
   TrendingUp,
+  Download,
 } from 'lucide-react';
+import JSZip from 'jszip';
+import { jsPDF } from 'jspdf';
+import { toPng } from 'html-to-image';
 import { CustomDatePicker } from './CustomDatePicker';
 import { EditableSelectDropdown } from './EditableSelectDropdown';
 import { KpiDashboardBar } from './KpiDashboardBar';
@@ -299,6 +303,16 @@ export function InvoiceManager() {
   const [saving, setSaving] = useState(false);
   const [saveIndicator, setSaveIndicator] = useState<'saved' | 'saving' | null>(null);
   const [fabOpen, setFabOpen] = useState(false);
+
+  // Bulk Bill Selection & Single PDF / Multi-ZIP Download states
+  const [selectedBillNumbers, setSelectedBillNumbers] = useState<string[]>([]);
+  const [bulkSelectFromDate, setBulkSelectFromDate] = useState<string>('');
+  const [bulkSelectToDate, setBulkSelectToDate] = useState<string>('');
+  const [showBulkDatePicker, setShowBulkDatePicker] = useState<boolean>(false);
+  const [bulkExportBill, setBulkExportBill] = useState<BillData | null>(null);
+  const [isBulkExporting, setIsBulkExporting] = useState<boolean>(false);
+  const [bulkExportProgress, setBulkExportProgress] = useState<{ current: number; total: number } | null>(null);
+  const bulkExportRef = useRef<HTMLDivElement>(null);
 
   // Refs for seamless background auto-save and dirty-state tracking without typing interruption
   const currentBillRef = useRef<BillData>(currentBill);
@@ -2583,6 +2597,171 @@ export function InvoiceManager() {
     setTimeout(waitForPreview, isBill || view !== 'editor' ? 80 : 0);
   };
 
+  // Toggle single bill selection
+  const toggleBillSelection = (billNumber: string | number) => {
+    const key = String(billNumber);
+    setSelectedBillNumbers((prev) =>
+      prev.includes(key) ? prev.filter((n) => n !== key) : [...prev, key]
+    );
+  };
+
+  // Default bulk selection presets
+  const selectBillsByPreset = (preset: 'all_filtered' | 'this_month' | '15days' | 'unpaid' | 'paid' | 'clear') => {
+    if (preset === 'clear') {
+      setSelectedBillNumbers([]);
+      return;
+    }
+    if (preset === 'all_filtered') {
+      setSelectedBillNumbers(filteredBills.map((b) => String(b.billNumber)));
+      return;
+    }
+    if (preset === 'unpaid') {
+      setSelectedBillNumbers(filteredBills.filter((b) => b.status !== 'paid').map((b) => String(b.billNumber)));
+      return;
+    }
+    if (preset === 'paid') {
+      setSelectedBillNumbers(filteredBills.filter((b) => b.status === 'paid').map((b) => String(b.billNumber)));
+      return;
+    }
+    if (preset === 'this_month') {
+      const now = new Date();
+      const targetMonth = `${String(now.getMonth() + 1).padStart(2, '0')}-${now.getFullYear()}`;
+      setSelectedBillNumbers(
+        filteredBills
+          .filter((b) => {
+            const parts = (b.date || '').split('-');
+            return parts.length === 3 && `${parts[1]}-${parts[2]}` === targetMonth;
+          })
+          .map((b) => String(b.billNumber))
+      );
+      return;
+    }
+    if (preset === '15days') {
+      const today = new Date();
+      today.setHours(23, 59, 59, 999);
+      const start = new Date(today);
+      start.setDate(start.getDate() - 14);
+      start.setHours(0, 0, 0, 0);
+      setSelectedBillNumbers(
+        filteredBills
+          .filter((b) => {
+            const ts = parseDateToTimestamp(b.date);
+            return ts > 0 && ts >= start.getTime() && ts <= today.getTime();
+          })
+          .map((b) => String(b.billNumber))
+      );
+    }
+  };
+
+  // Select bills by custom From / To date range
+  const selectBillsByCustomDateRange = () => {
+    const fromTs = bulkSelectFromDate ? parseDateToTimestamp(bulkSelectFromDate) : 0;
+    const toTsRaw = bulkSelectToDate ? parseDateToTimestamp(bulkSelectToDate) : 0;
+    const toTs = toTsRaw ? toTsRaw + (24 * 60 * 60 * 1000 - 1) : 0;
+
+    if (!fromTs && !toTs) return;
+
+    const matched = bills.filter((b) => {
+      const ts = parseDateToTimestamp(b.date);
+      if (!ts) return false;
+      if (fromTs && ts < fromTs) return false;
+      if (toTs && ts > toTs) return false;
+      return true;
+    });
+
+    setSelectedBillNumbers(matched.map((b) => String(b.billNumber)));
+  };
+
+  // Export 1 selected bill directly as PDF, or >1 selected bills as a ZIP of PDFs
+  const handleDownloadSelectedBills = async () => {
+    if (isBulkExporting) return;
+    const targets = bills.filter((b) => selectedBillNumbers.includes(String(b.billNumber)));
+    if (targets.length === 0) return;
+
+    setIsBulkExporting(true);
+    setBulkExportProgress({ current: 0, total: targets.length });
+
+    const waitForFramesAndImages = async (container: HTMLElement) => {
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      );
+      const imgs = Array.from(container.querySelectorAll('img'));
+      await Promise.all(
+        imgs.map(
+          (img) =>
+            img.complete
+              ? Promise.resolve()
+              : new Promise<void>((res) => {
+                  const timer = setTimeout(res, 1500);
+                  img.addEventListener('load', () => { clearTimeout(timer); res(); }, { once: true });
+                  img.addEventListener('error', () => { clearTimeout(timer); res(); }, { once: true });
+                })
+        )
+      );
+    };
+
+    try {
+      const generated: { fileName: string; pdf: jsPDF }[] = [];
+
+      for (let i = 0; i < targets.length; i++) {
+        const bill = targets[i];
+        setBulkExportProgress({ current: i + 1, total: targets.length });
+        setBulkExportBill(bill);
+
+        // Allow React to mount/update off-screen A4 sheet
+        await new Promise<void>((resolve) => setTimeout(resolve, 60));
+
+        const node = bulkExportRef.current?.querySelector('.a4-page') as HTMLElement | null;
+        if (!node) continue;
+
+        await waitForFramesAndImages(node);
+
+        const dataUrl = await toPng(node, {
+          pixelRatio: 2,
+          backgroundColor: '#ffffff',
+          cacheBust: true,
+        });
+
+        const pdf = new jsPDF({
+          orientation: 'portrait',
+          unit: 'mm',
+          format: 'a4',
+        });
+        pdf.addImage(dataUrl, 'PNG', 0, 0, 210, 297);
+
+        const safeNo = String(bill.billNumber || 'Unknown').replace(/[\\/:*?"<>|]/g, '-').trim();
+        const fileName = `Invoice Number - ${safeNo}.pdf`;
+        generated.push({ fileName, pdf });
+      }
+
+      if (generated.length === 1) {
+        generated[0].pdf.save(generated[0].fileName);
+      } else if (generated.length > 1) {
+        const zip = new JSZip();
+        for (const item of generated) {
+          zip.file(item.fileName, item.pdf.output('arraybuffer'));
+        }
+        const zipBlob = await zip.generateAsync({ type: 'blob' });
+        const url = URL.createObjectURL(zipBlob);
+        const a = document.createElement('a');
+        a.href = url;
+        const todayTag = new Date().toISOString().split('T')[0];
+        a.download = `AUS_Invoices_${generated.length}_Bills_${todayTag}.zip`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+    } catch (err) {
+      console.error('Error exporting selected invoices:', err);
+      alert('Failed to generate invoice PDF/ZIP. Please try again.');
+    } finally {
+      setBulkExportBill(null);
+      setIsBulkExporting(false);
+      setBulkExportProgress(null);
+    }
+  };
+
   // Keyboard shortcut Ctrl+P / Cmd+P in editor view
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -2600,6 +2779,438 @@ export function InvoiceManager() {
   // Helper active trip calculations
   const activeRunningKm = Math.max(0, activeTrip.closingKm - activeTrip.startingKm);
   const activeAmount = activeRunningKm * activeTrip.rate;
+
+  // Shared A4 Freight Bill Renderer (used by both Live Preview and Bulk PDF/ZIP Export)
+  const renderA4BillSheet = (billData: BillData, idAttr?: string) => {
+    const billNetTotal = calculateBillTotal(billData);
+    return (
+      <div className="a4-page text-[11px] leading-snug" id={idAttr}>
+        {/* Watermark (direct match from reference-repo/assets/js/invoice.js line 915-917) */}
+        <div
+          className="absolute inset-0 flex items-center justify-center pointer-events-none overflow-hidden"
+          style={{ zIndex: 0 }}
+        >
+          <img
+            alt="watermark"
+            className="w-[100%] max-w-none opacity-[0.16] object-contain grayscale pointer-events-none select-none"
+            src="/images/watermark.png"
+          />
+        </div>
+
+        {/* 1. Religious Chants Banner */}
+        <div className="w-full flex items-center justify-between pb-1 relative shrink-0" style={{ zIndex: 10 }}>
+          <span className="text-[8px] font-bold text-black uppercase tracking-wider">
+            SRI PERIYASAMY THUNAI
+          </span>
+          <img alt="icon" className="w-4 h-4 object-contain opacity-95" src="/images/swastika.png" />
+          <span className="text-[8px] font-bold text-black uppercase tracking-wider">
+            SRI PERIYAKALIAMMAN THUNAI
+          </span>
+        </div>
+
+        {/* 2. Header: Company Info & Freight Bill Box */}
+        <div
+          className="invoice-header flex justify-between items-start pb-3 border-b-2 border-black relative mb-3"
+          style={{ zIndex: 10, flexShrink: 0 }}
+        >
+          <div className="flex-1 pr-4">
+            <h1 className="text-2xl font-black tracking-tight uppercase mb-1 text-black">
+              A U S TRANSPORT
+            </h1>
+            <div className="text-[9px] text-gray-800 space-y-0.5 font-medium leading-tight">
+              <p>No. 1/2 PERIYAR NAGAR, MEENACHIPURAM, KOLINJIWADI (PO),</p>
+              <p>DHARAPURAM - 638673. TIRUPPUR (DT), TAMILNADU. STATE CODE - 33</p>
+            </div>
+          </div>
+          <div className="text-right flex flex-col items-end gap-1 shrink-0">
+            <div className="border-2 border-black px-3 py-1 font-black uppercase tracking-wider text-[10px] mb-1 text-black bg-white">
+              FREIGHT BILL
+            </div>
+            <div className="bill-details-grid text-[9px] leading-tight">
+              <div className="detail-row">
+                <span className="detail-label font-bold text-black">PAN NO:</span>
+                <span className="detail-value font-bold text-black">ASEPA4112B</span>
+              </div>
+              <div className="detail-row">
+                <span className="detail-label font-bold text-black">GST NO:</span>
+                <span className="detail-value font-bold text-black">33ASEPA4112B1ZU</span>
+              </div>
+              <div className="detail-row">
+                <span className="detail-label font-bold text-black">EMAIL ID:</span>
+                <span className="detail-value font-bold text-black">austransportdpm@gmail.com</span>
+              </div>
+              <div className="detail-row">
+                <span className="detail-label font-bold text-black">CONTACT:</span>
+                <span className="detail-value font-bold text-black">+91 9486773152, +91 8453335911</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* 3. Logistics Details: 3 Columns */}
+        <div
+          className="grid grid-cols-3 border-b-2 pb-3 gap-6 border-black relative mb-2.5"
+          style={{ zIndex: 10, flexShrink: 0 }}
+        >
+          <div>
+            <span className="block text-[8px] font-bold text-black uppercase tracking-wider mb-1">
+              BILL DETAILS
+            </span>
+            <div className="bill-details-grid text-[9px] leading-tight">
+              <div className="detail-row">
+                <span className="detail-label font-bold text-black">Bill No:</span>
+                <span className="detail-value font-bold text-black">{billData.billNumber}</span>
+              </div>
+              <div className="detail-row">
+                <span className="detail-label font-bold text-black">Date:</span>
+                <span className="detail-value font-bold text-black">{billData.date}</span>
+              </div>
+              <div className="detail-row">
+                <span className="detail-label font-bold text-black">Vehicle No:</span>
+                <span className="detail-value font-bold uppercase text-black">
+                  {billData.vehicleNumber}
+                </span>
+              </div>
+            </div>
+          </div>
+          <div>
+            <span className="block text-[8px] font-bold text-black uppercase tracking-wider mb-1">
+              CONSIGNOR (FROM)
+            </span>
+            <div className="flex flex-col gap-1 leading-[1.3]">
+              <p className="m-0 font-bold uppercase leading-[1.3] text-black text-[10px]">
+                VENKATESHWARA HATCHERIES PVT LTD.
+              </p>
+              <p className="m-0 text-[9px] text-gray-800 uppercase leading-[1.3] font-medium">
+                NELLAKOTTAI HATCHERIES, DINDUGUL DT. TN.
+              </p>
+              <p className="m-0 text-[9px] font-bold leading-[1.3] text-black">
+                GST: 33AAACV7247H1ZB
+              </p>
+            </div>
+          </div>
+          <div>
+            <span className="block text-[8px] font-bold text-black uppercase tracking-wider mb-1">
+              CONSIGNEE (TO)
+            </span>
+            <div className="flex flex-col gap-1 leading-[1.3]">
+              <p className="m-0 font-bold uppercase leading-[1.3] text-black text-[10px]">
+                {billData.consigneeName || 'VENKATESHWARA HATCHERIES PVT LTD.'}
+              </p>
+              <p className="m-0 text-[9px] text-gray-800 uppercase leading-[1.3] font-medium">
+                {billData.consigneeAddress || 'BROILER BRANCH, TN, KA, AP & KL'}
+              </p>
+              <p className="m-0 text-[9px] font-bold leading-[1.3] text-black">
+                {billData.consigneeGst
+                  ? (billData.consigneeGst.startsWith('GST:') ? billData.consigneeGst : `GST: ${billData.consigneeGst}`)
+                  : 'GST: 33AAACV7247H1ZB (Nilakkottai)'}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* 4. Main Trips Table */}
+        <div
+          className="relative"
+          style={{ zIndex: 10, flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}
+        >
+          <table
+            className="w-full text-left table-fixed"
+            style={{ borderCollapse: 'collapse', tableLayout: 'fixed' }}
+          >
+            <colgroup>
+              <col style={{ width: '12%' }} />
+              <col style={{ width: '10%' }} />
+              <col style={{ width: '22%' }} />
+              <col style={{ width: '13%' }} />
+              <col style={{ width: '13%' }} />
+              <col style={{ width: '10%' }} />
+              <col style={{ width: '9%' }} />
+              <col style={{ width: '11%' }} />
+            </colgroup>
+            <thead>
+              <tr>
+                <th
+                  className="border border-black p-1 text-[8px] font-bold uppercase tracking-wider text-center bg-white text-black whitespace-nowrap"
+                  style={{ width: '12%' }}
+                >
+                  DATE
+                </th>
+                <th
+                  className="border border-black p-1 text-[8px] font-bold uppercase tracking-wider text-center bg-white text-black whitespace-nowrap"
+                  style={{ width: '10%' }}
+                >
+                  DC NO
+                </th>
+                <th
+                  className="border border-black p-1 text-[8px] font-bold uppercase tracking-wider text-center bg-white text-black"
+                  style={{ width: '22%' }}
+                >
+                  PARTICULARS / ROUTE
+                </th>
+                <th
+                  className="border border-black p-1 text-[8px] font-bold uppercase tracking-wider text-center bg-white text-black whitespace-nowrap"
+                  style={{ width: '13%' }}
+                >
+                  STARTING KM
+                </th>
+                <th
+                  className="border border-black p-1 text-[8px] font-bold uppercase tracking-wider text-center bg-white text-black whitespace-nowrap"
+                  style={{ width: '13%' }}
+                >
+                  CLOSING KM
+                </th>
+                <th
+                  className="border border-black p-1 text-[8px] font-bold uppercase tracking-wider text-center bg-white text-black whitespace-nowrap"
+                  style={{ width: '10%' }}
+                >
+                  RUNNING KM
+                </th>
+                <th
+                  className="border border-black p-1 text-[8px] font-bold uppercase tracking-wider text-center bg-white text-black whitespace-nowrap"
+                  style={{ width: '9%' }}
+                >
+                  RATE
+                </th>
+                <th
+                  className="border border-black p-1 text-[8px] font-bold uppercase tracking-wider text-center bg-white text-black whitespace-nowrap"
+                  style={{ width: '11%' }}
+                >
+                  AMOUNT (₹)
+                </th>
+              </tr>
+            </thead>
+            <tbody className="text-[10px]">
+              {billData.trips.slice(0, billData.visibleTrips).map((trip) => {
+                const runningKm = trip.closingKm - trip.startingKm;
+                const amount = runningKm * trip.rate;
+                const isTollActive = Boolean(trip.tollEnabled && Number(trip.tollAmount) > 0);
+
+                return (
+                  <React.Fragment key={trip.id}>
+                    <tr
+                      style={{
+                        height: '58px',
+                        backgroundColor: 'transparent',
+                      }}
+                    >
+                      <td className="p-1.5 align-top pt-1.5 pb-2.5 font-medium text-center">{trip.date}</td>
+                      <td className="p-1.5 align-top pt-1.5 pb-2.5 font-medium text-slate-900 text-[10px] font-mono text-center">
+                        {trip.dcNo}
+                      </td>
+                      <td className="p-1.5 align-top pt-1.5 pb-2.5">
+                        <div className="font-bold uppercase text-black leading-tight text-[10px]">
+                          {trip.particulars}
+                        </div>
+                        {trip.route ? (
+                          <div className="italic text-[9px] text-gray-700 mt-1 leading-snug break-words max-w-[200px]">
+                            {trip.route}
+                          </div>
+                        ) : null}
+                      </td>
+                      <td className="p-1.5 align-top pt-1.5 pb-2.5 text-right font-mono">
+                        {trip.startingKm}
+                      </td>
+                      <td className="p-1.5 align-top pt-1.5 pb-2.5 text-right font-mono">
+                        {trip.closingKm}
+                      </td>
+                      <td className="p-1.5 align-top pt-1.5 pb-2.5 text-right font-bold text-black">
+                        {runningKm}
+                      </td>
+                      <td className="p-1.5 align-top pt-1.5 pb-2.5 text-right font-bold text-slate-900">
+                        {trip.rate.toFixed(2)}
+                      </td>
+                      <td className="p-1.5 align-top pt-1.5 pb-2.5 text-right font-bold text-black">
+                        {amount.toLocaleString('en-IN', {
+                          minimumFractionDigits: 0,
+                          maximumFractionDigits: 0,
+                        })}
+                      </td>
+                    </tr>
+
+                    <tr
+                      className="border-t border-b border-[#e5e7eb]"
+                      style={{
+                        height: '24px',
+                        backgroundColor: 'transparent',
+                        borderTop: '1px solid #e5e7eb',
+                        borderBottom: '1px solid #e5e7eb',
+                      }}
+                    >
+                      <td
+                        className={`p-1.5 text-right text-[8px] uppercase tracking-wider ${
+                          isTollActive
+                            ? 'font-bold text-slate-700'
+                            : 'font-medium text-gray-400'
+                        }`}
+                        style={{
+                          borderTop: '1px solid #e5e7eb',
+                          borderBottom: '1px solid #e5e7eb',
+                          color: isTollActive ? '#334155' : '#9ca3af',
+                        }}
+                        colSpan={7}
+                      >
+                        TOLL GATE EXPENSE
+                      </td>
+                      <td
+                        className={`p-1.5 text-right text-[10px] font-mono ${
+                          isTollActive ? 'font-bold text-black' : 'font-normal text-gray-400'
+                        }`}
+                        style={{
+                          borderTop: '1px solid #e5e7eb',
+                          borderBottom: '1px solid #e5e7eb',
+                          color: isTollActive ? '#000000' : '#9ca3af',
+                        }}
+                      >
+                        {isTollActive
+                          ? Number(trip.tollAmount).toLocaleString('en-IN')
+                          : '0'}
+                      </td>
+                    </tr>
+                  </React.Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        {/* 5. Additional Expense Rows */}
+        <div className="relative" style={{ zIndex: 10, flexShrink: 0, marginTop: '0.5rem' }}>
+          <table className="w-full text-left table-fixed" style={{ borderCollapse: 'collapse' }}>
+            <tbody className="text-[10px]">
+              {billData.keralaRtoEnabled && billData.keralaRtoMultiplier > 0 && (
+                <tr
+                  className="border-t border-b border-[#e5e7eb]"
+                  style={{
+                    height: '22px',
+                    backgroundColor: 'transparent',
+                    borderTop: '1px solid #e5e7eb',
+                    borderBottom: '1px solid #e5e7eb',
+                  }}
+                >
+                  <td
+                    className="p-1 text-right text-[8px] uppercase tracking-wider text-slate-700"
+                    style={{
+                      borderTop: '1px solid #e5e7eb',
+                      borderBottom: '1px solid #e5e7eb',
+                    }}
+                    colSpan={7}
+                  >
+                    KERALA RTO CHECKPOST EXPENSE ({billData.keralaRtoMultiplier} TRIPS @ ₹{billData.keralaRtoAmount})
+                  </td>
+                  <td
+                    className="p-1 text-right font-bold text-[10px] font-mono text-black"
+                    style={{
+                      borderTop: '1px solid #e5e7eb',
+                      borderBottom: '1px solid #e5e7eb',
+                    }}
+                  >
+                    {(billData.keralaRtoMultiplier * billData.keralaRtoAmount).toLocaleString('en-IN')}
+                  </td>
+                </tr>
+              )}
+
+              <tr
+                className="border-t border-b border-[#e5e7eb]"
+                style={{
+                  height: '22px',
+                  borderTop: '1px solid #e5e7eb',
+                  borderBottom: '1px solid #e5e7eb',
+                }}
+              >
+                <td
+                  className="p-1 text-right text-[8px] uppercase tracking-wider text-slate-800"
+                  style={{
+                    borderTop: '1px solid #e5e7eb',
+                    borderBottom: '1px solid #e5e7eb',
+                  }}
+                  colSpan={7}
+                >
+                  DIESEL AVG RATE
+                </td>
+                <td
+                  className="p-1 text-right font-bold text-[10px] font-mono uppercase tracking-tight text-black"
+                  style={{
+                    borderTop: '1px solid #e5e7eb',
+                    borderBottom: '1px solid #e5e7eb',
+                  }}
+                >
+                  ₹ {billData.dieselAvgRate ? billData.dieselAvgRate.toFixed(2) : '0.00'}
+                </td>
+              </tr>
+              <tr style={{ height: '18px' }}>
+                <td className="border-none" colSpan={8}></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        {/* 6. Bottom Summary: Words & Net Amount */}
+        <div className="mt-auto pt-1 relative" style={{ zIndex: 10, flexShrink: 0 }}>
+          <div className="flex justify-between items-end mb-4">
+            <div className="w-1/2 space-y-2">
+              <div className="border-l-2 border-black pl-3">
+                <span className="block text-[7px] font-bold uppercase tracking-wider mb-0.5 text-slate-700">
+                  Rupees in words
+                </span>
+                <p className="font-bold italic uppercase leading-tight text-xs text-black">
+                  {billData.rupeesInWordsText}
+                </p>
+              </div>
+            </div>
+            <div className="w-1/4 border-2 border-black px-2.5 py-1.5 text-right bg-white">
+              <span className="block text-[8px] font-bold uppercase tracking-wider text-slate-700">
+                Net Payable Amount
+              </span>
+              <span className="text-base font-black text-black">
+                ₹{' '}
+                {billNetTotal.toLocaleString('en-IN', {
+                  minimumFractionDigits: 0,
+                  maximumFractionDigits: 0,
+                })}
+              </span>
+            </div>
+          </div>
+
+          {/* 7. Bank Remittance Details & Signature Footer */}
+          <div className="invoice-footer border-t-2 border-black flex justify-between items-end pt-2">
+            <div className="text-[8px] text-gray-500 uppercase leading-relaxed">
+              <div className="flex flex-col gap-1">
+                <span className="block text-[8px] font-bold uppercase tracking-widest mb-1 text-black">
+                  Bank Remittance Details
+                </span>
+                <div className="p-3 border-black border-l-2">
+                  <p className="font-black uppercase text-[12px] mb-1 text-black">
+                    HDFC BANK - DHARAPURAM
+                  </p>
+                  <div className="grid grid-cols-[auto,1fr] gap-x-3 text-[10px] relative text-black" style={{ zIndex: 10 }}>
+                    <span className="uppercase font-bold text-slate-700">A/c No:</span>
+                    <span className="font-mono font-bold tracking-wider text-black">
+                      50200051395768
+                    </span>
+                    <span className="uppercase font-bold text-slate-700">IFSC Code:</span>
+                    <span className="font-mono font-bold tracking-wider text-black">
+                      HDFC0002786
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="text-center">
+              <div className="mb-2 flex items-end justify-center h-6">
+                <div className="w-48 border-b border-gray-400"></div>
+              </div>
+              <p className="font-black uppercase text-[11px] text-black">For A U S Transport</p>
+              <p className="text-[8px] text-slate-700 uppercase tracking-widest mt-1 font-bold">
+                Authorized Signatory / Proprietor
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="w-full">
@@ -4343,6 +4954,134 @@ export function InvoiceManager() {
                 )}
               </div>
             </div>
+
+            {/* Bulk Select & PDF / ZIP Export Bar */}
+            <div className="pt-2.5 border-t border-gray-100 dark:border-white/5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-bold text-gray-500 dark:text-zinc-400 uppercase tracking-wider mr-1">
+                    Select &amp; Export:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => selectBillsByPreset('all_filtered')}
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-gray-100 dark:bg-zinc-800 hover:bg-gray-200 dark:hover:bg-zinc-700 text-gray-700 dark:text-zinc-200 transition-colors cursor-pointer"
+                  >
+                    All Filtered ({filteredBills.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => selectBillsByPreset('this_month')}
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-gray-100 dark:bg-zinc-800 hover:bg-gray-200 dark:hover:bg-zinc-700 text-gray-700 dark:text-zinc-200 transition-colors cursor-pointer"
+                  >
+                    This Month
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => selectBillsByPreset('15days')}
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-gray-100 dark:bg-zinc-800 hover:bg-gray-200 dark:hover:bg-zinc-700 text-gray-700 dark:text-zinc-200 transition-colors cursor-pointer"
+                  >
+                    Last 15 Days
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => selectBillsByPreset('unpaid')}
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-700 dark:text-amber-300 transition-colors cursor-pointer"
+                  >
+                    Unpaid
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => selectBillsByPreset('paid')}
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 transition-colors cursor-pointer"
+                  >
+                    Paid
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowBulkDatePicker((prev) => !prev)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                      showBulkDatePicker
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50'
+                    }`}
+                  >
+                    <Calendar className="w-3 h-3" />
+                    <span>Custom Date Range</span>
+                  </button>
+                  {selectedBillNumbers.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => selectBillsByPreset('clear')}
+                      className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
+                    >
+                      Clear ({selectedBillNumbers.length})
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  disabled={selectedBillNumbers.length === 0 || isBulkExporting}
+                  onClick={handleDownloadSelectedBills}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-black text-white dark:bg-white dark:text-black hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 transition-all cursor-pointer shadow-xs shrink-0"
+                >
+                  {isBulkExporting ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>
+                        {bulkExportProgress
+                          ? `Generating ${bulkExportProgress.current}/${bulkExportProgress.total}...`
+                          : 'Exporting...'}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Download className="w-3.5 h-3.5" />
+                      <span>
+                        {selectedBillNumbers.length === 0
+                          ? 'Select Bills to Download'
+                          : selectedBillNumbers.length === 1
+                          ? 'Download PDF (1)'
+                          : `Download ZIP (${selectedBillNumbers.length})`}
+                      </span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {showBulkDatePicker && (
+                <div className="flex flex-wrap items-end gap-2.5 p-2.5 rounded-xl bg-gray-50 dark:bg-zinc-950 border border-gray-200 dark:border-zinc-800">
+                  <div className="w-40">
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400 mb-1">
+                      From Date
+                    </label>
+                    <CustomDatePicker
+                      value={bulkSelectFromDate}
+                      onChange={(val) => setBulkSelectFromDate(val)}
+                      placeholder="DD-MM-YYYY"
+                    />
+                  </div>
+                  <div className="w-40">
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400 mb-1">
+                      To Date
+                    </label>
+                    <CustomDatePicker
+                      value={bulkSelectToDate}
+                      onChange={(val) => setBulkSelectToDate(val)}
+                      placeholder="DD-MM-YYYY"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={selectBillsByCustomDateRange}
+                    className="h-9 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer transition-colors"
+                  >
+                    Select Bills in Range
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Bills List / Cards Display */}
@@ -4378,12 +5117,25 @@ export function InvoiceManager() {
                 return (
                   <div
                     key={bill.billNumber}
-                    className={`bill-card flex flex-col justify-between h-full ${bill.locked ? 'bill-locked' : ''}`}
+                    className={`bill-card flex flex-col justify-between h-full ${bill.locked ? 'bill-locked' : ''} ${
+                      selectedBillNumbers.includes(String(bill.billNumber))
+                        ? 'ring-2 ring-blue-500 border-blue-400 dark:border-blue-500'
+                        : ''
+                    }`}
                   >
                     <div className="bill-card-header">
                       <div>
-                        <div className="text-xs text-gray-400 dark:text-zinc-500 uppercase tracking-wider mb-1">
-                          Bill Number
+                        <div className="flex items-center gap-2 mb-1">
+                          <input
+                            type="checkbox"
+                            checked={selectedBillNumbers.includes(String(bill.billNumber))}
+                            onChange={() => toggleBillSelection(bill.billNumber)}
+                            aria-label={`Select bill ${bill.billNumber}`}
+                            className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                          />
+                          <div className="text-xs text-gray-400 dark:text-zinc-500 uppercase tracking-wider">
+                            Bill Number
+                          </div>
                         </div>
                         <div className="bill-card-title flex items-center gap-1.5">
                           <span>{bill.billNumber}</span>
@@ -4742,6 +5494,26 @@ export function InvoiceManager() {
               <table className="bills-table">
                 <thead>
                   <tr>
+                    <th className="w-9 text-center">
+                      <input
+                        type="checkbox"
+                        checked={
+                          paginatedBills.length > 0 &&
+                          paginatedBills.every((b) => selectedBillNumbers.includes(String(b.billNumber)))
+                        }
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            const pageNums = paginatedBills.map((b) => String(b.billNumber));
+                            setSelectedBillNumbers((prev) => Array.from(new Set([...prev, ...pageNums])));
+                          } else {
+                            const pageSet = new Set(paginatedBills.map((b) => String(b.billNumber)));
+                            setSelectedBillNumbers((prev) => prev.filter((n) => !pageSet.has(n)));
+                          }
+                        }}
+                        aria-label="Select all bills on page"
+                        className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                      />
+                    </th>
                     <th>Bill No</th>
                     <th>Date</th>
                     <th>Vehicle</th>
@@ -4762,7 +5534,16 @@ export function InvoiceManager() {
                       : bill.date;
 
                     return (
-                      <tr key={bill.billNumber}>
+                      <tr key={bill.billNumber} className={selectedBillNumbers.includes(String(bill.billNumber)) ? 'bg-blue-50/50 dark:bg-blue-950/20' : ''}>
+                        <td className="text-center">
+                          <input
+                            type="checkbox"
+                            checked={selectedBillNumbers.includes(String(bill.billNumber))}
+                            onChange={() => toggleBillSelection(bill.billNumber)}
+                            aria-label={`Select bill ${bill.billNumber}`}
+                            className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                          />
+                        </td>
                         <td className="font-bold">
                           {bill.billNumber}
                           {bill.locked && <Lock className="w-3 h-3 text-green-600 dark:text-green-400 inline ml-1" />}
@@ -6377,431 +7158,7 @@ export function InvoiceManager() {
                     left: 0,
                   }}
                 >
-                <div className="a4-page text-[11px] leading-snug" id="previewContent">
-                  {/* Watermark (direct match from reference-repo/assets/js/invoice.js line 915-917) */}
-                  <div
-                    className="absolute inset-0 flex items-center justify-center pointer-events-none overflow-hidden"
-                    style={{ zIndex: 0 }}
-                  >
-                    <img
-                      alt="watermark"
-                      className="w-[100%] max-w-none opacity-[0.16] object-contain grayscale pointer-events-none select-none"
-                      src="/images/watermark.png"
-                    />
-                  </div>
-
-                  {/* 1. Religious Chants Banner */}
-                  <div className="w-full flex items-center justify-between pb-1 relative shrink-0" style={{ zIndex: 10 }}>
-                    <span className="text-[8px] font-bold text-black uppercase tracking-wider">
-                      SRI PERIYASAMY THUNAI
-                    </span>
-                    <img alt="icon" className="w-4 h-4 object-contain opacity-95" src="/images/swastika.png" />
-                    <span className="text-[8px] font-bold text-black uppercase tracking-wider">
-                      SRI PERIYAKALIAMMAN THUNAI
-                    </span>
-                  </div>
-
-                  {/* 2. Header: Company Info & Freight Bill Box */}
-                  <div
-                    className="invoice-header flex justify-between items-start pb-3 border-b-2 border-black relative mb-3"
-                    style={{ zIndex: 10, flexShrink: 0 }}
-                  >
-                    <div className="flex-1 pr-4">
-                      <h1 className="text-2xl font-black tracking-tight uppercase mb-1 text-black">
-                        A U S TRANSPORT
-                      </h1>
-                      <div className="text-[9px] text-gray-800 space-y-0.5 font-medium leading-tight">
-                        <p>No. 1/2 PERIYAR NAGAR, MEENACHIPURAM, KOLINJIWADI (PO),</p>
-                        <p>DHARAPURAM - 638673. TIRUPPUR (DT), TAMILNADU. STATE CODE - 33</p>
-                      </div>
-                    </div>
-                    <div className="text-right flex flex-col items-end gap-1 shrink-0">
-                      <div className="border-2 border-black px-3 py-1 font-black uppercase tracking-wider text-[10px] mb-1 text-black bg-white">
-                        FREIGHT BILL
-                      </div>
-                      <div className="bill-details-grid text-[9px] leading-tight">
-                        <div className="detail-row">
-                          <span className="detail-label font-bold text-black">PAN NO:</span>
-                          <span className="detail-value font-bold text-black">ASEPA4112B</span>
-                        </div>
-                        <div className="detail-row">
-                          <span className="detail-label font-bold text-black">GST NO:</span>
-                          <span className="detail-value font-bold text-black">33ASEPA4112B1ZU</span>
-                        </div>
-                        <div className="detail-row">
-                          <span className="detail-label font-bold text-black">EMAIL ID:</span>
-                          <span className="detail-value font-bold text-black">austransportdpm@gmail.com</span>
-                        </div>
-                        <div className="detail-row">
-                          <span className="detail-label font-bold text-black">CONTACT:</span>
-                          <span className="detail-value font-bold text-black">+91 9486773152, +91 8453335911</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 3. Logistics Details: 3 Columns */}
-                  <div
-                    className="grid grid-cols-3 border-b-2 pb-3 gap-6 border-black relative mb-2.5"
-                    style={{ zIndex: 10, flexShrink: 0 }}
-                  >
-                    <div>
-                      <span className="block text-[8px] font-bold text-black uppercase tracking-wider mb-1">
-                        BILL DETAILS
-                      </span>
-                      <div className="bill-details-grid text-[9px] leading-tight">
-                        <div className="detail-row">
-                          <span className="detail-label font-bold text-black">Bill No:</span>
-                          <span className="detail-value font-bold text-black">{currentBill.billNumber}</span>
-                        </div>
-                        <div className="detail-row">
-                          <span className="detail-label font-bold text-black">Date:</span>
-                          <span className="detail-value font-bold text-black">{currentBill.date}</span>
-                        </div>
-                        <div className="detail-row">
-                          <span className="detail-label font-bold text-black">Vehicle No:</span>
-                          <span className="detail-value font-bold uppercase text-black">
-                            {currentBill.vehicleNumber}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                    <div>
-                      <span className="block text-[8px] font-bold text-black uppercase tracking-wider mb-1">
-                        CONSIGNOR (FROM)
-                      </span>
-                      <div className="flex flex-col gap-1 leading-[1.3]">
-                        <p className="m-0 font-bold uppercase leading-[1.3] text-black text-[10px]">
-                          VENKATESHWARA HATCHERIES PVT LTD.
-                        </p>
-                        <p className="m-0 text-[9px] text-gray-800 uppercase leading-[1.3] font-medium">
-                          NELLAKOTTAI HATCHERIES, DINDUGUL DT. TN.
-                        </p>
-                        <p className="m-0 text-[9px] font-bold leading-[1.3] text-black">
-                          GST: 33AAACV7247H1ZB
-                        </p>
-                      </div>
-                    </div>
-                    <div>
-                      <span className="block text-[8px] font-bold text-black uppercase tracking-wider mb-1">
-                        CONSIGNEE (TO)
-                      </span>
-                      <div className="flex flex-col gap-1 leading-[1.3]">
-                        <p className="m-0 font-bold uppercase leading-[1.3] text-black text-[10px]">
-                          {currentBill.consigneeName || 'VENKATESHWARA HATCHERIES PVT LTD.'}
-                        </p>
-                        <p className="m-0 text-[9px] text-gray-800 uppercase leading-[1.3] font-medium">
-                          {currentBill.consigneeAddress || 'BROILER BRANCH, TN, KA, AP & KL'}
-                        </p>
-                        <p className="m-0 text-[9px] font-bold leading-[1.3] text-black">
-                          {currentBill.consigneeGst
-                            ? (currentBill.consigneeGst.startsWith('GST:') ? currentBill.consigneeGst : `GST: ${currentBill.consigneeGst}`)
-                            : 'GST: 33AAACV7247H1ZB (Nilakkottai)'}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 4. Main Trips Table */}
-                  <div
-                    className="relative"
-                    style={{ zIndex: 10, flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}
-                  >
-                    <table
-                      className="w-full text-left table-fixed"
-                      style={{ borderCollapse: 'collapse', tableLayout: 'fixed' }}
-                    >
-                      <colgroup>
-                        <col style={{ width: '12%' }} />
-                        <col style={{ width: '10%' }} />
-                        <col style={{ width: '22%' }} />
-                        <col style={{ width: '13%' }} />
-                        <col style={{ width: '13%' }} />
-                        <col style={{ width: '10%' }} />
-                        <col style={{ width: '9%' }} />
-                        <col style={{ width: '11%' }} />
-                      </colgroup>
-                      <thead>
-                        <tr>
-                          <th
-                            className="border border-black p-1 text-[8px] font-bold uppercase tracking-wider text-center bg-white text-black whitespace-nowrap"
-                            style={{ width: '12%' }}
-                          >
-                            DATE
-                          </th>
-                          <th
-                            className="border border-black p-1 text-[8px] font-bold uppercase tracking-wider text-center bg-white text-black whitespace-nowrap"
-                            style={{ width: '10%' }}
-                          >
-                            DC NO
-                          </th>
-                          <th
-                            className="border border-black p-1 text-[8px] font-bold uppercase tracking-wider text-center bg-white text-black"
-                            style={{ width: '22%' }}
-                          >
-                            PARTICULARS / ROUTE
-                          </th>
-                          <th
-                            className="border border-black p-1 text-[8px] font-bold uppercase tracking-wider text-center bg-white text-black whitespace-nowrap"
-                            style={{ width: '13%' }}
-                          >
-                            STARTING KM
-                          </th>
-                          <th
-                            className="border border-black p-1 text-[8px] font-bold uppercase tracking-wider text-center bg-white text-black whitespace-nowrap"
-                            style={{ width: '13%' }}
-                          >
-                            CLOSING KM
-                          </th>
-                          <th
-                            className="border border-black p-1 text-[8px] font-bold uppercase tracking-wider text-center bg-white text-black whitespace-nowrap"
-                            style={{ width: '10%' }}
-                          >
-                            RUNNING KM
-                          </th>
-                          <th
-                            className="border border-black p-1 text-[8px] font-bold uppercase tracking-wider text-center bg-white text-black whitespace-nowrap"
-                            style={{ width: '9%' }}
-                          >
-                            RATE
-                          </th>
-                          <th
-                            className="border border-black p-1 text-[8px] font-bold uppercase tracking-wider text-center bg-white text-black whitespace-nowrap"
-                            style={{ width: '11%' }}
-                          >
-                            AMOUNT (₹)
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody className="text-[10px]">
-                        {currentBill.trips.slice(0, currentBill.visibleTrips).map((trip) => {
-                          const runningKm = trip.closingKm - trip.startingKm;
-                          const amount = runningKm * trip.rate;
-                          const isTollActive = Boolean(trip.tollEnabled && Number(trip.tollAmount) > 0);
-
-                          return (
-                            <React.Fragment key={trip.id}>
-                              <tr
-                                style={{
-                                  height: '58px',
-                                  backgroundColor: 'transparent',
-                                }}
-                              >
-                                <td className="p-1.5 align-top pt-1.5 pb-2.5 font-medium text-center">{trip.date}</td>
-                                <td className="p-1.5 align-top pt-1.5 pb-2.5 font-medium text-slate-900 text-[10px] font-mono text-center">
-                                  {trip.dcNo}
-                                </td>
-                                <td className="p-1.5 align-top pt-1.5 pb-2.5">
-                                  <div className="font-bold uppercase text-black leading-tight text-[10px]">
-                                    {trip.particulars}
-                                  </div>
-                                  {trip.route ? (
-                                    <div className="italic text-[9px] text-gray-700 mt-1 leading-snug break-words max-w-[200px]">
-                                      {trip.route}
-                                    </div>
-                                  ) : null}
-                                </td>
-                                <td className="p-1.5 align-top pt-1.5 pb-2.5 text-right font-mono">
-                                  {trip.startingKm}
-                                </td>
-                                <td className="p-1.5 align-top pt-1.5 pb-2.5 text-right font-mono">
-                                  {trip.closingKm}
-                                </td>
-                                <td className="p-1.5 align-top pt-1.5 pb-2.5 text-right font-bold text-black">
-                                  {runningKm}
-                                </td>
-                                <td className="p-1.5 align-top pt-1.5 pb-2.5 text-right font-bold text-slate-900">
-                                  {trip.rate.toFixed(2)}
-                                </td>
-                                <td className="p-1.5 align-top pt-1.5 pb-2.5 text-right font-bold text-black">
-                                  {amount.toLocaleString('en-IN', {
-                                    minimumFractionDigits: 0,
-                                    maximumFractionDigits: 0,
-                                  })}
-                                </td>
-                              </tr>
-
-                              <tr
-                                className="border-t border-b border-[#e5e7eb]"
-                                style={{
-                                  height: '24px',
-                                  backgroundColor: 'transparent',
-                                  borderTop: '1px solid #e5e7eb',
-                                  borderBottom: '1px solid #e5e7eb',
-                                }}
-                              >
-                                <td
-                                  className={`p-1.5 text-right text-[8px] uppercase tracking-wider ${
-                                    isTollActive
-                                      ? 'font-bold text-slate-700'
-                                      : 'font-medium text-gray-400'
-                                  }`}
-                                  style={{
-                                    borderTop: '1px solid #e5e7eb',
-                                    borderBottom: '1px solid #e5e7eb',
-                                    color: isTollActive ? '#334155' : '#9ca3af',
-                                  }}
-                                  colSpan={7}
-                                >
-                                  TOLL GATE EXPENSE
-                                </td>
-                                <td
-                                  className={`p-1.5 text-right text-[10px] font-mono ${
-                                    isTollActive ? 'font-bold text-black' : 'font-normal text-gray-400'
-                                  }`}
-                                  style={{
-                                    borderTop: '1px solid #e5e7eb',
-                                    borderBottom: '1px solid #e5e7eb',
-                                    color: isTollActive ? '#000000' : '#9ca3af',
-                                  }}
-                                >
-                                  {isTollActive
-                                    ? Number(trip.tollAmount).toLocaleString('en-IN')
-                                    : '0'}
-                                </td>
-                              </tr>
-                            </React.Fragment>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  {/* 5. Additional Expense Rows */}
-                  <div className="relative" style={{ zIndex: 10, flexShrink: 0, marginTop: '0.5rem' }}>
-                    <table className="w-full text-left table-fixed" style={{ borderCollapse: 'collapse' }}>
-                      <tbody className="text-[10px]">
-                        {currentBill.keralaRtoEnabled && currentBill.keralaRtoMultiplier > 0 && (
-                          <tr
-                            className="border-t border-b border-[#e5e7eb]"
-                            style={{
-                              height: '22px',
-                              backgroundColor: 'transparent',
-                              borderTop: '1px solid #e5e7eb',
-                              borderBottom: '1px solid #e5e7eb',
-                            }}
-                          >
-                            <td
-                              className="p-1 text-right text-[8px] uppercase tracking-wider text-slate-700"
-                              style={{
-                                borderTop: '1px solid #e5e7eb',
-                                borderBottom: '1px solid #e5e7eb',
-                              }}
-                              colSpan={7}
-                            >
-                              KERALA RTO CHECKPOST EXPENSE ({currentBill.keralaRtoMultiplier} TRIPS @ ₹{currentBill.keralaRtoAmount})
-                            </td>
-                            <td
-                              className="p-1 text-right font-bold text-[10px] font-mono text-black"
-                              style={{
-                                borderTop: '1px solid #e5e7eb',
-                                borderBottom: '1px solid #e5e7eb',
-                              }}
-                            >
-                              {(currentBill.keralaRtoMultiplier * currentBill.keralaRtoAmount).toLocaleString('en-IN')}
-                            </td>
-                          </tr>
-                        )}
-
-                        <tr
-                          className="border-t border-b border-[#e5e7eb]"
-                          style={{
-                            height: '22px',
-                            borderTop: '1px solid #e5e7eb',
-                            borderBottom: '1px solid #e5e7eb',
-                          }}
-                        >
-                          <td
-                            className="p-1 text-right text-[8px] uppercase tracking-wider text-slate-800"
-                            style={{
-                              borderTop: '1px solid #e5e7eb',
-                              borderBottom: '1px solid #e5e7eb',
-                            }}
-                            colSpan={7}
-                          >
-                            DIESEL AVG RATE
-                          </td>
-                          <td
-                            className="p-1 text-right font-bold text-[10px] font-mono uppercase tracking-tight text-black"
-                            style={{
-                              borderTop: '1px solid #e5e7eb',
-                              borderBottom: '1px solid #e5e7eb',
-                            }}
-                          >
-                            ₹ {currentBill.dieselAvgRate ? currentBill.dieselAvgRate.toFixed(2) : '0.00'}
-                          </td>
-                        </tr>
-                        <tr style={{ height: '18px' }}>
-                          <td className="border-none" colSpan={8}></td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
-
-                  {/* 6. Bottom Summary: Words & Net Amount */}
-                  <div className="mt-auto pt-1 relative" style={{ zIndex: 10, flexShrink: 0 }}>
-                    <div className="flex justify-between items-end mb-4">
-                      <div className="w-1/2 space-y-2">
-                        <div className="border-l-2 border-black pl-3">
-                          <span className="block text-[7px] font-bold uppercase tracking-wider mb-0.5 text-slate-700">
-                            Rupees in words
-                          </span>
-                          <p className="font-bold italic uppercase leading-tight text-xs text-black">
-                            {currentBill.rupeesInWordsText}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="w-1/4 border-2 border-black px-2.5 py-1.5 text-right bg-white">
-                        <span className="block text-[8px] font-bold uppercase tracking-wider text-slate-700">
-                          Net Payable Amount
-                        </span>
-                        <span className="text-base font-black text-black">
-                          ₹{' '}
-                          {currentTotal.toLocaleString('en-IN', {
-                            minimumFractionDigits: 0,
-                            maximumFractionDigits: 0,
-                          })}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* 7. Bank Remittance Details & Signature Footer */}
-                    <div className="invoice-footer border-t-2 border-black flex justify-between items-end pt-2">
-                      <div className="text-[8px] text-gray-500 uppercase leading-relaxed">
-                        <div className="flex flex-col gap-1">
-                          <span className="block text-[8px] font-bold uppercase tracking-widest mb-1 text-black">
-                            Bank Remittance Details
-                          </span>
-                          <div className="p-3 border-black border-l-2">
-                            <p className="font-black uppercase text-[12px] mb-1 text-black">
-                              HDFC BANK - DHARAPURAM
-                            </p>
-                            <div className="grid grid-cols-[auto,1fr] gap-x-3 text-[10px] relative text-black" style={{ zIndex: 10 }}>
-                              <span className="uppercase font-bold text-slate-700">A/c No:</span>
-                              <span className="font-mono font-bold tracking-wider text-black">
-                                50200051395768
-                              </span>
-                              <span className="uppercase font-bold text-slate-700">IFSC Code:</span>
-                              <span className="font-mono font-bold tracking-wider text-black">
-                                HDFC0002786
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="text-center">
-                        <div className="mb-2 flex items-end justify-center h-6">
-                          <div className="w-48 border-b border-gray-400"></div>
-                        </div>
-                        <p className="font-black uppercase text-[11px] text-black">For A U S Transport</p>
-                        <p className="text-[8px] text-slate-700 uppercase tracking-widest mt-1 font-bold">
-                          Authorized Signatory / Proprietor
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                  {renderA4BillSheet(currentBill, 'previewContent')}
                 </div>
               </div>
             </div>
@@ -7706,6 +8063,28 @@ export function InvoiceManager() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Off-screen A4 Invoice Renderer for Single PDF / Multi-ZIP Export */}
+      {bulkExportBill && (
+        <div
+          ref={bulkExportRef}
+          aria-hidden="true"
+          style={{
+            position: 'fixed',
+            left: '-9999px',
+            top: 0,
+            width: '794px',
+            height: '1123px',
+            backgroundColor: '#ffffff',
+            color: '#000000',
+            pointerEvents: 'none',
+            zIndex: -1,
+            overflow: 'hidden',
+          }}
+        >
+          {renderA4BillSheet(bulkExportBill)}
         </div>
       )}
     </div>
