@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { LoadingSpinner } from './LoadingSpinner';
 import { getDictionary } from '@/i18n/dictionaries';
 import {
   Plus,
@@ -4313,10 +4314,7 @@ export function InvoiceManager() {
 
           {/* Bills List / Cards Display */}
           {loading ? (
-            <div className="p-12 text-center text-gray-500 dark:text-gray-400 flex items-center justify-center gap-2">
-              <Loader2 className="w-5 h-5 animate-spin" />
-              <span>Loading bills...</span>
-            </div>
+            <LoadingSpinner label="Loading bills..." fullScreen />
           ) : filteredBills.length === 0 ? (
             <div className="p-12 text-center border border-dashed border-gray-300 dark:border-white/15 rounded-xl bg-white dark:bg-zinc-900/60">
               <FileText className="w-8 h-8 text-gray-400 dark:text-gray-500 mx-auto mb-2" />

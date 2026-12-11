@@ -16,13 +16,14 @@ export function LoadingSpinner({
 }: LoadingSpinnerProps) {
   return (
     <div
-      className={`flex flex-col items-center justify-center gap-3 text-gray-600 dark:text-zinc-300 select-none ${
-        fullScreen ? 'min-h-[60vh] w-full' : 'py-16 px-4 w-full'
+      className={`flex flex-col items-center justify-center gap-3 text-gray-700 dark:text-zinc-200 select-none text-center ${
+        fullScreen
+          ? 'fixed inset-0 z-[70] bg-white/80 dark:bg-[#09090b]/80 backdrop-blur-[2px] px-4'
+          : 'py-16 px-4 w-full'
       } ${className}`}
     >
-      <Loader2 className="w-7 h-7 animate-spin text-blue-600 dark:text-cyan-400" />
+      <Loader2 className="w-8 h-8 animate-spin text-blue-600 dark:text-cyan-400" />
       {label && <span className="text-xs sm:text-sm font-semibold tracking-wide">{label}</span>}
     </div>
   );
 }
-

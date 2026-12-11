@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { LoadingSpinner } from './LoadingSpinner';
 import {
   FileText,
   FolderPlus,
@@ -925,10 +926,7 @@ export function DocumentsManager() {
       />
 
       {loading ? (
-        <div className="p-16 text-center text-gray-500 dark:text-zinc-400 flex items-center justify-center gap-2.5">
-          <Loader2 className="w-5 h-5 animate-spin text-blue-600" />
-          <span className="text-sm font-semibold">Loading document folders...</span>
-        </div>
+        <LoadingSpinner label="Loading document folders..." fullScreen />
       ) : selectedFolder ? (
         /* ========================= INSIDE SELECTED FOLDER VIEW ========================= */
         <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-2xl p-3.5 sm:p-5 shadow-xs space-y-4">

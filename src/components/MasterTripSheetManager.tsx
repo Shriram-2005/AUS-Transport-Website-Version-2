@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { LoadingSpinner } from './LoadingSpinner';
 import {
   FileSpreadsheet,
   Plus,
@@ -2103,10 +2104,7 @@ export function MasterTripSheetManager() {
       {/* Excel-Style Spreadsheet Table */}
       <div className="bg-white dark:bg-zinc-900 border border-gray-300 dark:border-zinc-800 rounded-2xl shadow-xs overflow-hidden">
         {loading ? (
-          <div className="p-16 text-center text-gray-500 dark:text-zinc-400 flex items-center justify-center gap-2.5">
-            <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />
-            <span className="text-sm font-semibold">Loading database records...</span>
-          </div>
+          <LoadingSpinner label="Loading database records..." fullScreen />
         ) : filteredRows.length === 0 ? (
           <div className="p-16 text-center">
             <FileSpreadsheet className="w-12 h-12 text-gray-300 dark:text-zinc-700 mx-auto mb-3" />

@@ -205,10 +205,10 @@ export default function DashboardPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-white dark:bg-black text-black dark:text-white">
-        <div className="flex flex-col items-center gap-3">
-          <Loader2 className="w-8 h-8 animate-spin text-black dark:text-white" />
-          <span className="text-sm font-medium text-black/60 dark:text-white/60">
+      <div className="fixed inset-0 z-[70] flex items-center justify-center bg-white dark:bg-[#09090b] text-black dark:text-white px-4">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <Loader2 className="w-8 h-8 animate-spin text-blue-600 dark:text-cyan-400" />
+          <span className="text-xs sm:text-sm font-semibold text-gray-600 dark:text-zinc-300">
             {dict.dashboard?.loading ?? 'Loading dashboard...'}
           </span>
         </div>
