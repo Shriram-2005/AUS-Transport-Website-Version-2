@@ -3887,20 +3887,22 @@ export function InvoiceManager() {
         }
         .bills-table th {
           background: #f9fafb;
-          padding: 0.75rem 1rem;
-          font-size: 0.75rem;
+          padding: clamp(0.55rem, 1.2vw, 0.75rem) clamp(0.65rem, 1.5vw, 1rem);
+          font-size: clamp(0.625rem, 0.95vw, 0.75rem);
           font-weight: 700;
           text-transform: uppercase;
           letter-spacing: 0.05em;
           color: #4b5563;
           border-bottom: 2px solid #e5e7eb;
           text-align: left;
+          white-space: nowrap;
         }
         .bills-table td {
-          padding: 0.75rem 1rem;
-          font-size: 0.8125rem;
+          padding: clamp(0.55rem, 1.2vw, 0.75rem) clamp(0.65rem, 1.5vw, 1rem);
+          font-size: clamp(0.7rem, 1.1vw, 0.8125rem);
           color: #1f2937;
           border-bottom: 1px solid #e5e7eb;
+          white-space: nowrap;
         }
         .bills-table tr:hover {
           background: #f9fafb;
@@ -4176,10 +4178,10 @@ export function InvoiceManager() {
                 )}
               </div>
 
-              {/* Action Controls: Sort Dropdown & Cards vs Table View Mode */}
-              <div className="flex items-center gap-2 shrink-0">
+              {/* Action Controls: Sort Dropdown, Cards vs Table View Mode & Export PDF Toggle */}
+              <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
                 {/* Sort Order Dropdown */}
-                <div className="relative flex-1 md:flex-none filter-dropdown-container">
+                <div className="relative flex-1 min-w-[140px] sm:flex-none filter-dropdown-container">
                   <button
                     type="button"
                     onClick={(e) => {
@@ -5531,8 +5533,9 @@ export function InvoiceManager() {
             </div>
           ) : (
             /* EXACT TABLE VIEW FROM REFERENCE REPO (dashboard.js line 693) */
-            <div className="overflow-x-auto">
-              <table className="bills-table">
+            <div className="rounded-2xl border border-gray-200 dark:border-zinc-800 overflow-hidden bg-white dark:bg-zinc-900 shadow-xs">
+              <div className="overflow-x-auto w-full">
+              <table className="bills-table !border-0 !rounded-none">
                 <thead>
                   <tr>
                     {isSelectExportMode && (
@@ -5564,7 +5567,7 @@ export function InvoiceManager() {
                     <th>Total Amount</th>
                     <th>Payment Status</th>
                     <th>Last Updated</th>
-                    <th></th>
+                    <th className="text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -5594,9 +5597,9 @@ export function InvoiceManager() {
                           {bill.billNumber}
                           {bill.locked && <Lock className="w-3 h-3 text-green-600 dark:text-green-400 inline ml-1" />}
                         </td>
-                        <td>{bill.date || 'N/A'}</td>
-                        <td>{bill.vehicleNumber}</td>
-                        <td>{bill.visibleTrips} trips</td>
+                        <td className="font-mono">{bill.date || 'N/A'}</td>
+                        <td className="font-mono font-semibold">{bill.vehicleNumber}</td>
+                        <td>{bill.visibleTrips} {bill.visibleTrips === 1 ? 'trip' : 'trips'}</td>
                         <td className="font-bold text-green-600 dark:text-emerald-400">₹ {totalAmount.toLocaleString('en-IN')}</td>
                         <td>
                           <div className="flex flex-col items-start gap-0.5">
@@ -5642,6 +5645,7 @@ export function InvoiceManager() {
                   })}
                 </tbody>
               </table>
+              </div>
             </div>
           )}
 
