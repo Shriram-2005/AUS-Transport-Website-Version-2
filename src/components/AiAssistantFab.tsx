@@ -705,13 +705,13 @@ export function AiAssistantFab() {
           }}
           aria-label="Toggle AI Assistant (Drag anywhere)"
           title="Click to toggle, drag to reposition anywhere on screen"
-          className="relative w-14 h-14 rounded-full bg-gradient-to-tr from-blue-600 via-indigo-600 to-violet-600 hover:from-blue-500 hover:to-violet-500 text-white shadow-xl hover:shadow-2xl flex items-center justify-center transition-transform transform active:scale-95 cursor-grab active:cursor-grabbing ring-4 ring-blue-500/20"
+          className="relative w-[clamp(3rem,4vw,3.5rem)] h-[clamp(3rem,4vw,3.5rem)] rounded-full bg-gradient-to-tr from-blue-600 via-indigo-600 to-violet-600 hover:from-blue-500 hover:to-violet-500 text-white shadow-xl hover:shadow-2xl flex items-center justify-center transition-transform transform active:scale-95 cursor-grab active:cursor-grabbing ring-4 ring-blue-500/20"
         >
           {isOpen ? (
-            <X className="w-6 h-6" />
+            <X className="w-[clamp(1.25rem,1.8vw,1.5rem)] h-[clamp(1.25rem,1.8vw,1.5rem)]" />
           ) : (
             <>
-              <Bot className="w-7 h-7" />
+              <Bot className="w-[clamp(1.4rem,2vw,1.75rem)] h-[clamp(1.4rem,2vw,1.75rem)]" />
               <span
                 className={`absolute -top-1 -right-1 w-4 h-4 rounded-full border-2 border-white dark:border-zinc-950 ${
                   isEditAuthorized ? 'bg-emerald-500' : 'bg-blue-500'
@@ -727,34 +727,35 @@ export function AiAssistantFab() {
         <div
           style={
             typeof window !== 'undefined' && window.innerWidth >= 640 && fabPosition
-              ? {
-                  left: `${
+              ? (() => {
+                  const panelW = Math.min(460, Math.round(window.innerWidth * 0.92));
+                  const panelH = Math.min(620, Math.round(window.innerHeight * 0.82));
+                  const leftPos =
                     fabPosition.x > window.innerWidth / 2
-                      ? Math.max(16, Math.min(fabPosition.x - 410, window.innerWidth - 470))
-                      : Math.min(window.innerWidth - 470, Math.max(16, fabPosition.x))
-                  }px`,
-                  top: `${
-                    fabPosition.y > 640
-                      ? Math.max(16, fabPosition.y - 630)
-                      : Math.min(window.innerHeight - 630, Math.max(16, fabPosition.y + 64))
-                  }px`,
-                }
+                      ? Math.max(16, Math.min(fabPosition.x - panelW + 56, window.innerWidth - panelW - 16))
+                      : Math.max(16, Math.min(fabPosition.x, window.innerWidth - panelW - 16));
+                  const topPos =
+                    fabPosition.y > panelH + 24
+                      ? Math.max(16, fabPosition.y - panelH - 12)
+                      : Math.max(16, Math.min(fabPosition.y + 64, window.innerHeight - panelH - 16));
+                  return { left: `${leftPos}px`, top: `${topPos}px` };
+                })()
               : undefined
           }
-          className="fixed bottom-4 sm:bottom-auto left-4 sm:left-auto right-4 sm:right-auto z-50 w-[calc(100vw-2rem)] sm:w-[min(460px,92vw)] h-[min(620px,82dvh)] max-h-[85dvh] rounded-3xl bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 shadow-2xl flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-5 duration-200"
+          className="fixed bottom-3 inset-x-3 sm:inset-x-auto sm:bottom-24 sm:right-6 z-[75] w-auto sm:w-[min(460px,92vw)] h-[min(620px,84dvh)] max-h-[86dvh] rounded-2xl sm:rounded-3xl bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 shadow-2xl flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-5 duration-200"
         >
           {/* Header */}
-          <div className="px-5 py-3.5 border-b border-gray-100 dark:border-zinc-800 bg-gradient-to-r from-blue-50/70 via-indigo-50/30 to-transparent dark:from-zinc-900 dark:to-zinc-900/40 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-sm shadow-blue-500/20">
-                <Bot className="w-5 h-5" />
+          <div className="px-[clamp(0.75rem,2vw,1.25rem)] py-[clamp(0.65rem,1.4vw,0.875rem)] border-b border-gray-100 dark:border-zinc-800 bg-gradient-to-r from-blue-50/70 via-indigo-50/30 to-transparent dark:from-zinc-900 dark:to-zinc-900/40 flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+              <div className="w-[clamp(2rem,3vw,2.5rem)] h-[clamp(2rem,3vw,2.5rem)] rounded-xl sm:rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-sm shadow-blue-500/20 shrink-0">
+                <Bot className="w-[clamp(1rem,1.5vw,1.25rem)] h-[clamp(1rem,1.5vw,1.25rem)]" />
               </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-bold text-gray-900 dark:text-white">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                  <h3 className="text-[clamp(0.8rem,1.3vw,0.92rem)] font-bold text-gray-900 dark:text-white truncate">
                     AUS AI Assistant
                   </h3>
-                  <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-100 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300">
+                  <span className="hidden sm:inline-block px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-100 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 shrink-0">
                     gemini-flash
                   </span>
                 </div>
@@ -762,13 +763,13 @@ export function AiAssistantFab() {
                 {/* Live Auth Timer Badge */}
                 <div className="flex items-center gap-2 mt-0.5">
                   {isEditAuthorized ? (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
-                      <Unlock className="w-3 h-3" />
+                    <span className="inline-flex items-center gap-1 text-[clamp(0.6rem,0.9vw,0.68rem)] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
+                      <Unlock className="w-3 h-3 shrink-0" />
                       <span>Edit Mode: {formatTimer(secondsRemaining)}</span>
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-medium text-gray-500 dark:text-zinc-400">
-                      <Lock className="w-3 h-3 text-gray-400" />
+                    <span className="inline-flex items-center gap-1 text-[clamp(0.6rem,0.9vw,0.68rem)] font-medium text-gray-500 dark:text-zinc-400">
+                      <Lock className="w-3 h-3 text-gray-400 shrink-0" />
                       <span>Read-Only Mode</span>
                     </span>
                   )}
@@ -776,16 +777,16 @@ export function AiAssistantFab() {
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
               {/* Unlock Button in Header */}
               {!isEditAuthorized && (
                 <button
                   type="button"
                   onClick={() => setShowPasswordModal(true)}
-                  className="px-2.5 py-1 rounded-xl bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/60 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 text-[11px] font-bold text-blue-700 dark:text-blue-300 flex items-center gap-1 transition-colors cursor-pointer"
+                  className="px-2 sm:px-2.5 py-1 rounded-xl bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/60 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 text-[clamp(0.65rem,0.95vw,0.72rem)] font-bold text-blue-700 dark:text-blue-300 flex items-center gap-1 transition-colors cursor-pointer shrink-0"
                   title="Enter Supabase login password to unlock 5-minute edit mode"
                 >
-                  <KeyRound className="w-3 h-3" />
+                  <KeyRound className="w-3 h-3 shrink-0" />
                   <span>Unlock</span>
                 </button>
               )}
@@ -796,16 +797,18 @@ export function AiAssistantFab() {
                 target="_blank"
                 rel="noreferrer"
                 title="Open in Telegram (@aus_transport_assistant_bot)"
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/60 transition-colors"
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/60 transition-colors shrink-0"
               >
                 <ExternalLink className="w-4 h-4" />
               </a>
 
-              {/* Close */}
+              {/* Close Button (Always visible & prominent) */}
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-700 dark:hover:text-zinc-200 hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                aria-label="Close AI Assistant"
+                title="Close AI Assistant"
+                className="w-8 h-8 rounded-lg bg-gray-100 dark:bg-zinc-800 text-gray-700 dark:text-zinc-200 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/60 dark:hover:text-red-400 flex items-center justify-center transition-colors cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
