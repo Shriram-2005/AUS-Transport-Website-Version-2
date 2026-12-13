@@ -925,45 +925,45 @@ export function OverviewManager({ onNavigate }: OverviewManagerProps) {
               return (
                 <div
                   key={vr.registrationNumber}
-                  className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 shadow-2xs space-y-3 hover:border-gray-300 dark:hover:border-zinc-700 transition-all flex flex-col justify-between"
+                  className="p-[clamp(0.75rem,1.5vw,1rem)] rounded-2xl bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 shadow-2xs space-y-2.5 sm:space-y-3 hover:border-gray-300 dark:hover:border-zinc-700 transition-all flex flex-col justify-between min-w-0"
                 >
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-900 flex items-center justify-center text-blue-600 dark:text-blue-400 font-bold font-mono text-xs">
+                  <div className="flex items-start justify-between gap-2 min-w-0">
+                    <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+                      <div className="w-[clamp(1.75rem,2.6vw,2.1rem)] h-[clamp(1.75rem,2.6vw,2.1rem)] rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-900 flex items-center justify-center text-blue-600 dark:text-blue-400 font-bold font-mono text-[clamp(0.65rem,0.95vw,0.78rem)] shrink-0">
                         #{idx + 1}
                       </div>
-                      <div>
-                        <h4 className="text-base font-extrabold font-mono text-gray-900 dark:text-zinc-100">
+                      <div className="min-w-0">
+                        <h4 className="text-[clamp(0.88rem,1.4vw,1.08rem)] font-extrabold font-mono text-gray-900 dark:text-zinc-100 truncate">
                           {vr.registrationNumber}
                         </h4>
-                        <p className="text-[11px] text-gray-500 dark:text-zinc-400 font-semibold">
+                        <p className="text-[clamp(0.62rem,0.9vw,0.72rem)] text-gray-500 dark:text-zinc-400 font-semibold truncate">
                           {vr.tripCount} trips ({vr.totalKm.toLocaleString('en-IN')} KM)
                         </p>
                       </div>
                     </div>
 
-                    <div className="text-right">
-                      <span className={`text-base font-black font-mono ${isProfit ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+                    <div className="text-right shrink-0">
+                      <span className={`text-[clamp(0.85rem,1.45vw,1.08rem)] font-black font-mono ${isProfit ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
                         {isProfit ? '+' : ''}Rs.{vr.netProfit.toLocaleString('en-IN')}
                       </span>
-                      <p className="text-[10px] font-bold text-gray-500 dark:text-zinc-400">
+                      <p className="text-[clamp(0.58rem,0.85vw,0.68rem)] font-bold text-gray-500 dark:text-zinc-400">
                         Margin: {vr.profitMargin}%
                       </p>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2 border-t border-gray-100 dark:border-zinc-800 text-center text-[11px]">
-                    <div className="p-1.5 rounded-lg bg-gray-50 dark:bg-zinc-800/40">
-                      <span className="text-[10px] text-gray-400 uppercase font-semibold">Revenue</span>
-                      <p className="font-mono font-bold text-gray-800 dark:text-zinc-200">Rs.{vr.revenue.toLocaleString('en-IN')}</p>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-[clamp(0.35rem,0.8vw,0.5rem)] pt-2 border-t border-gray-100 dark:border-zinc-800 text-center">
+                    <div className="p-[clamp(0.35rem,0.7vw,0.5rem)] rounded-lg bg-gray-50 dark:bg-zinc-800/40 min-w-0">
+                      <span className="text-[clamp(0.56rem,0.8vw,0.65rem)] text-gray-400 uppercase font-semibold block truncate">Revenue</span>
+                      <p className="font-mono font-bold text-gray-800 dark:text-zinc-200 text-[clamp(0.65rem,0.95vw,0.76rem)] truncate">Rs.{vr.revenue.toLocaleString('en-IN')}</p>
                     </div>
-                    <div className="p-1.5 rounded-lg bg-gray-50 dark:bg-zinc-800/40">
-                      <span className="text-[10px] text-amber-600 uppercase font-semibold">Fuel</span>
-                      <p className="font-mono font-bold text-gray-800 dark:text-zinc-200">Rs.{vr.fuelCost.toLocaleString('en-IN')}</p>
+                    <div className="p-[clamp(0.35rem,0.7vw,0.5rem)] rounded-lg bg-gray-50 dark:bg-zinc-800/40 min-w-0">
+                      <span className="text-[clamp(0.56rem,0.8vw,0.65rem)] text-amber-600 uppercase font-semibold block truncate">Fuel</span>
+                      <p className="font-mono font-bold text-gray-800 dark:text-zinc-200 text-[clamp(0.65rem,0.95vw,0.76rem)] truncate">Rs.{vr.fuelCost.toLocaleString('en-IN')}</p>
                     </div>
-                    <div className="p-1.5 rounded-lg bg-gray-50 dark:bg-zinc-800/40">
-                      <span className="text-[10px] text-blue-600 uppercase font-semibold">Repairs</span>
-                      <p className="font-mono font-bold text-gray-800 dark:text-zinc-200">Rs.{vr.maintenanceCost.toLocaleString('en-IN')}</p>
+                    <div className="p-[clamp(0.35rem,0.7vw,0.5rem)] rounded-lg bg-gray-50 dark:bg-zinc-800/40 min-w-0 col-span-2 sm:col-span-1">
+                      <span className="text-[clamp(0.56rem,0.8vw,0.65rem)] text-blue-600 uppercase font-semibold block truncate">Repairs</span>
+                      <p className="font-mono font-bold text-gray-800 dark:text-zinc-200 text-[clamp(0.65rem,0.95vw,0.76rem)] truncate">Rs.{vr.maintenanceCost.toLocaleString('en-IN')}</p>
                     </div>
                   </div>
                 </div>

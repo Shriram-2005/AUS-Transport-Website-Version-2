@@ -275,9 +275,9 @@ export function KpiDashboardBar({ category, availableCards, defaultKeys }: KpiDa
   return (
     <div className="space-y-3">
       {/* KPI Controls Bar */}
-      <div className="flex items-center justify-between text-xs">
-        <div className="flex items-center gap-2">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-[clamp(0.625rem,0.9vw,0.75rem)] font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400">
             Metrics Overview ({activeCards.length} active)
           </span>
           {isReorderMode && (
@@ -287,7 +287,7 @@ export function KpiDashboardBar({ category, availableCards, defaultKeys }: KpiDa
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {/* Quick Add Metric Dropdown */}
           {inactiveCards.length > 0 && (
             <div className="relative" ref={addDropdownRef}>
@@ -370,7 +370,7 @@ export function KpiDashboardBar({ category, availableCards, defaultKeys }: KpiDa
       </div>
 
       {/* Cards Grid - dynamically adapts columns to viewport width */}
-      <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 lg:grid-cols-[repeat(auto-fit,minmax(clamp(165px,16vw,240px),1fr))] gap-2.5 sm:gap-3.5">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(clamp(145px,42vw,210px),1fr))] sm:grid-cols-[repeat(auto-fit,minmax(clamp(170px,18vw,240px),1fr))] gap-[clamp(0.5rem,1.2vw,0.875rem)]">
         {activeCards.map((card, index) => {
           const theme = COLOR_MAP[card.color] || COLOR_MAP.blue;
           const isFirst = index === 0;
@@ -386,7 +386,7 @@ export function KpiDashboardBar({ category, availableCards, defaultKeys }: KpiDa
               onDragLeave={() => {
                 if (dragOverKey === card.key) setDragOverKey(null);
               }}
-              className={`p-3 sm:p-4 rounded-2xl bg-white dark:bg-zinc-900 border shadow-2xs space-y-1.5 sm:space-y-2 transition-all relative group flex flex-col justify-between min-w-0 ${
+              className={`p-[clamp(0.65rem,1.4vw,1rem)] rounded-2xl bg-white dark:bg-zinc-900 border shadow-2xs space-y-1.5 sm:space-y-2 transition-all relative group flex flex-col justify-between min-w-0 ${
                 draggedKey === card.key
                   ? 'opacity-30 border-blue-400 scale-95'
                   : dragOverKey === card.key
@@ -395,17 +395,17 @@ export function KpiDashboardBar({ category, availableCards, defaultKeys }: KpiDa
               }`}
             >
               {/* Top Row: Title, Grip / Reorder, Icon */}
-              <div className="flex items-center justify-between text-gray-500 dark:text-zinc-400">
-                <div className="flex items-center gap-1.5 truncate pr-1">
+              <div className="flex items-center justify-between text-gray-500 dark:text-zinc-400 gap-1">
+                <div className="flex items-center gap-1.5 truncate pr-1 min-w-0">
                   {isReorderMode && (
                     <GripVertical className="w-3.5 h-3.5 text-gray-400 cursor-grab active:cursor-grabbing shrink-0" />
                   )}
-                  <span className="text-[clamp(0.625rem,0.9vw,0.72rem)] uppercase font-bold tracking-wider truncate">
+                  <span className="text-[clamp(0.6rem,0.85vw,0.72rem)] uppercase font-bold tracking-wider truncate">
                     {card.title}
                   </span>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-1 shrink-0">
                   {/* Remove Card Button on hover */}
                   {activeCards.length > 1 && (
                     <button
@@ -419,19 +419,19 @@ export function KpiDashboardBar({ category, availableCards, defaultKeys }: KpiDa
                   )}
 
                   <div
-                    className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg border flex items-center justify-center shrink-0 ${theme.badge} ${theme.text} ${theme.darkBadge} ${theme.darkText}`}
+                    className={`w-[clamp(1.45rem,2.2vw,1.85rem)] h-[clamp(1.45rem,2.2vw,1.85rem)] rounded-lg border flex items-center justify-center shrink-0 ${theme.badge} ${theme.text} ${theme.darkBadge} ${theme.darkText}`}
                   >
-                    {renderKpiIcon(card.icon, 'w-3.5 h-3.5 sm:w-4 sm:h-4')}
+                    {renderKpiIcon(card.icon, 'w-[clamp(0.8rem,1.1vw,1rem)] h-[clamp(0.8rem,1.1vw,1rem)]')}
                   </div>
                 </div>
               </div>
 
               {/* Bottom: Big Value & Subtitle */}
               <div className="min-w-0">
-                <h3 className="text-[clamp(1rem,1.7vw,1.3rem)] font-black font-mono text-gray-900 dark:text-zinc-100 tracking-tight truncate">
+                <h3 className="text-[clamp(0.95rem,1.7vw,1.35rem)] font-black font-mono text-gray-900 dark:text-zinc-100 tracking-tight break-words">
                   {card.value}
                 </h3>
-                <p className="text-[clamp(0.65rem,0.9vw,0.75rem)] text-gray-500 dark:text-zinc-400 font-semibold mt-0.5 truncate">
+                <p className="text-[clamp(0.625rem,0.9vw,0.75rem)] text-gray-500 dark:text-zinc-400 font-semibold mt-0.5 truncate">
                   {card.subtitle}
                 </p>
               </div>

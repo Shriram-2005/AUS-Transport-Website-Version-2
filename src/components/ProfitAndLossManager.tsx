@@ -825,26 +825,26 @@ export function ProfitAndLossManager() {
                 </div>
 
                 {/* Middle Financial Stats Bar */}
-                <div className="mt-4 pt-3 border-t border-gray-100 dark:border-zinc-800 grid grid-cols-2 sm:grid-cols-5 gap-2 text-center text-xs">
-                  <div className="p-2 rounded-lg bg-gray-50/80 dark:bg-zinc-800/40">
-                    <span className="text-[10px] uppercase font-bold text-gray-500 dark:text-zinc-400" title="Freight Receivable Amount excluding Toll reimbursements">Revenue (Excl. Toll)</span>
-                    <p className="font-mono font-bold text-gray-900 dark:text-zinc-100 text-xs">Rs.{pnl.revenue.toLocaleString('en-IN')}</p>
+                <div className="mt-3 sm:mt-4 pt-3 border-t border-gray-100 dark:border-zinc-800 grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-[clamp(0.35rem,0.8vw,0.5rem)] text-center">
+                  <div className="p-[clamp(0.4rem,0.8vw,0.6rem)] rounded-lg bg-gray-50/80 dark:bg-zinc-800/40 min-w-0">
+                    <span className="text-[clamp(0.56rem,0.8vw,0.66rem)] uppercase font-bold text-gray-500 dark:text-zinc-400 block truncate" title="Freight Receivable Amount excluding Toll reimbursements">Revenue (Excl. Toll)</span>
+                    <p className="font-mono font-bold text-gray-900 dark:text-zinc-100 text-[clamp(0.68rem,1.05vw,0.8rem)] truncate mt-0.5">Rs.{pnl.revenue.toLocaleString('en-IN')}</p>
                   </div>
-                  <div className="p-2 rounded-lg bg-gray-50/80 dark:bg-zinc-800/40">
-                    <span className="text-[10px] uppercase font-bold text-amber-600 dark:text-amber-400">Fuel</span>
-                    <p className="font-mono font-bold text-gray-900 dark:text-zinc-100 text-xs">Rs.{pnl.fuelCost.toLocaleString('en-IN')}</p>
+                  <div className="p-[clamp(0.4rem,0.8vw,0.6rem)] rounded-lg bg-gray-50/80 dark:bg-zinc-800/40 min-w-0">
+                    <span className="text-[clamp(0.56rem,0.8vw,0.66rem)] uppercase font-bold text-amber-600 dark:text-amber-400 block truncate">Fuel</span>
+                    <p className="font-mono font-bold text-gray-900 dark:text-zinc-100 text-[clamp(0.68rem,1.05vw,0.8rem)] truncate mt-0.5">Rs.{pnl.fuelCost.toLocaleString('en-IN')}</p>
                   </div>
-                  <div className="p-2 rounded-lg bg-gray-50/80 dark:bg-zinc-800/40">
-                    <span className="text-[10px] uppercase font-bold text-blue-600 dark:text-blue-400">Repairs</span>
-                    <p className="font-mono font-bold text-gray-900 dark:text-zinc-100 text-xs">Rs.{pnl.maintenanceCost.toLocaleString('en-IN')}</p>
+                  <div className="p-[clamp(0.4rem,0.8vw,0.6rem)] rounded-lg bg-gray-50/80 dark:bg-zinc-800/40 min-w-0">
+                    <span className="text-[clamp(0.56rem,0.8vw,0.66rem)] uppercase font-bold text-blue-600 dark:text-blue-400 block truncate">Repairs</span>
+                    <p className="font-mono font-bold text-gray-900 dark:text-zinc-100 text-[clamp(0.68rem,1.05vw,0.8rem)] truncate mt-0.5">Rs.{pnl.maintenanceCost.toLocaleString('en-IN')}</p>
                   </div>
-                  <div className="p-2 rounded-lg bg-gray-50/80 dark:bg-zinc-800/40">
-                    <span className="text-[10px] uppercase font-bold text-purple-600 dark:text-purple-400">Driver</span>
-                    <p className="font-mono font-bold text-gray-900 dark:text-zinc-100 text-xs">Rs.{pnl.driverSalary.toLocaleString('en-IN')}</p>
+                  <div className="p-[clamp(0.4rem,0.8vw,0.6rem)] rounded-lg bg-gray-50/80 dark:bg-zinc-800/40 min-w-0">
+                    <span className="text-[clamp(0.56rem,0.8vw,0.66rem)] uppercase font-bold text-purple-600 dark:text-purple-400 block truncate">Driver</span>
+                    <p className="font-mono font-bold text-gray-900 dark:text-zinc-100 text-[clamp(0.68rem,1.05vw,0.8rem)] truncate mt-0.5">Rs.{pnl.driverSalary.toLocaleString('en-IN')}</p>
                   </div>
-                  <div className="p-2 rounded-lg bg-gray-50/80 dark:bg-zinc-800/40">
-                    <span className="text-[10px] uppercase font-bold text-rose-600 dark:text-rose-400" title="Includes FASTag, Toll & Other Expenses">Expenses</span>
-                    <p className="font-mono font-bold text-gray-900 dark:text-zinc-100 text-xs">Rs.{pnl.expensesCost.toLocaleString('en-IN')}</p>
+                  <div className="p-[clamp(0.4rem,0.8vw,0.6rem)] rounded-lg bg-gray-50/80 dark:bg-zinc-800/40 min-w-0 col-span-2 sm:col-span-1">
+                    <span className="text-[clamp(0.56rem,0.8vw,0.66rem)] uppercase font-bold text-rose-600 dark:text-rose-400 block truncate" title="Includes FASTag, Toll & Other Expenses">Expenses</span>
+                    <p className="font-mono font-bold text-gray-900 dark:text-zinc-100 text-[clamp(0.68rem,1.05vw,0.8rem)] truncate mt-0.5">Rs.{pnl.expensesCost.toLocaleString('en-IN')}</p>
                   </div>
                 </div>
 
@@ -870,17 +870,17 @@ export function ProfitAndLossManager() {
                   <div className="overflow-x-auto rounded-xl border border-gray-200/80 dark:border-zinc-800 bg-gray-50/60 dark:bg-zinc-800/30">
                     <table className="w-full text-[clamp(0.65rem,1vw,0.75rem)]">
                       <thead>
-                        <tr className="border-b border-gray-200/80 dark:border-zinc-800 text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400 bg-gray-100/70 dark:bg-zinc-800/60">
-                          <th className="py-2.5 px-3 text-left font-semibold">Month</th>
-                          <th className="py-2.5 px-3 text-right font-semibold">Revenue</th>
-                          <th className="py-2.5 px-3 text-right font-semibold">Total Costs</th>
-                          <th className="py-2.5 px-3 text-right font-semibold">Net P&L</th>
+                        <tr className="border-b border-gray-200/80 dark:border-zinc-800 text-[clamp(0.58rem,0.85vw,0.7rem)] font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400 bg-gray-100/70 dark:bg-zinc-800/60">
+                          <th className="py-[clamp(0.45rem,0.8vw,0.65rem)] px-[clamp(0.5rem,1vw,0.75rem)] text-left font-semibold">Month</th>
+                          <th className="py-[clamp(0.45rem,0.8vw,0.65rem)] px-[clamp(0.5rem,1vw,0.75rem)] text-right font-semibold">Revenue</th>
+                          <th className="py-[clamp(0.45rem,0.8vw,0.65rem)] px-[clamp(0.5rem,1vw,0.75rem)] text-right font-semibold">Total Costs</th>
+                          <th className="py-[clamp(0.45rem,0.8vw,0.65rem)] px-[clamp(0.5rem,1vw,0.75rem)] text-right font-semibold">Net P&L</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-100 dark:divide-zinc-800/60">
                         {recentMonths.length === 0 ? (
                           <tr>
-                            <td colSpan={4} className="py-3 px-3 text-center text-xs text-gray-400 dark:text-zinc-500 italic">
+                            <td colSpan={4} className="py-3 px-3 text-center text-[clamp(0.65rem,0.9vw,0.75rem)] text-gray-400 dark:text-zinc-500 italic">
                               No financial records in selected period
                             </td>
                           </tr>
@@ -889,16 +889,16 @@ export function ProfitAndLossManager() {
                             const monthProfit = m.netProfit >= 0;
                             return (
                               <tr key={m.monthKey} className="hover:bg-gray-50 dark:hover:bg-zinc-800/40">
-                                <td className="py-2.5 px-3 font-semibold text-gray-800 dark:text-zinc-200 text-xs">
+                                <td className="py-[clamp(0.45rem,0.8vw,0.65rem)] px-[clamp(0.5rem,1vw,0.75rem)] font-semibold text-gray-800 dark:text-zinc-200">
                                   {m.monthLabel}
                                 </td>
-                                <td className="py-2.5 px-3 text-right font-mono font-bold text-gray-900 dark:text-zinc-100 text-xs">
+                                <td className="py-[clamp(0.45rem,0.8vw,0.65rem)] px-[clamp(0.5rem,1vw,0.75rem)] text-right font-mono font-bold text-gray-900 dark:text-zinc-100">
                                   Rs.{m.revenue.toLocaleString('en-IN')}
                                 </td>
-                                <td className="py-2.5 px-3 text-right font-mono text-gray-600 dark:text-zinc-400 text-xs">
+                                <td className="py-[clamp(0.45rem,0.8vw,0.65rem)] px-[clamp(0.5rem,1vw,0.75rem)] text-right font-mono text-gray-600 dark:text-zinc-400">
                                   Rs.{m.totalCost.toLocaleString('en-IN')}
                                 </td>
-                                <td className={`py-2.5 px-3 text-right font-mono font-black text-xs ${monthProfit ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+                                <td className={`py-[clamp(0.45rem,0.8vw,0.65rem)] px-[clamp(0.5rem,1vw,0.75rem)] text-right font-mono font-black ${monthProfit ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
                                   {monthProfit ? '+' : ''}Rs.{m.netProfit.toLocaleString('en-IN')}
                                 </td>
                               </tr>
