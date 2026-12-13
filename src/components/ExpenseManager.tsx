@@ -1022,7 +1022,6 @@ export function ExpenseManager() {
             });
 
           const stats = calculateExpenseSummary(accountEntries);
-          const recentEntries = accountEntries.slice(0, 4);
 
           return (
             <div
@@ -1079,19 +1078,19 @@ export function ExpenseManager() {
                       {isReorderMode && (
                         <GripVertical className="w-4 h-4 text-blue-500 cursor-grab active:cursor-grabbing shrink-0" />
                       )}
-                      <div className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0 border ${
+                      <div className={`w-[clamp(1.75rem,2.6vw,2.25rem)] h-[clamp(1.75rem,2.6vw,2.25rem)] rounded-xl flex items-center justify-center shrink-0 border ${
                         account.isGeneral
                           ? 'bg-purple-50 dark:bg-purple-950/60 border-purple-200 dark:border-purple-900 text-purple-600 dark:text-purple-400'
                           : 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-900 text-indigo-600 dark:text-indigo-400'
                       }`}>
-                        {account.isGeneral ? <Building2 className="w-4 h-4 sm:w-5 sm:h-5" /> : <Truck className="w-4 h-4 sm:w-5 sm:h-5" />}
+                        {account.isGeneral ? <Building2 className="w-[clamp(0.95rem,1.4vw,1.25rem)] h-[clamp(0.95rem,1.4vw,1.25rem)]" /> : <Truck className="w-[clamp(0.95rem,1.4vw,1.25rem)] h-[clamp(0.95rem,1.4vw,1.25rem)]" />}
                       </div>
                     </div>
                     <div className="min-w-0">
-                      <h3 className="text-[clamp(0.9rem,1.6vw,1.2rem)] font-extrabold font-mono text-gray-900 dark:text-zinc-100 tracking-tight truncate">
+                      <h3 className="text-[clamp(0.85rem,1.45vw,1.15rem)] font-extrabold font-mono text-gray-900 dark:text-zinc-100 tracking-tight leading-tight truncate">
                         {account.id}
                       </h3>
-                      <p className="text-[clamp(0.65rem,0.95vw,0.75rem)] font-semibold text-indigo-700 dark:text-indigo-400 truncate">
+                      <p className="text-[clamp(0.6rem,0.88vw,0.74rem)] font-mono font-semibold text-indigo-700 dark:text-indigo-400 leading-tight truncate mt-0.5">
                         {stats.expenseCount > 0 ? `Last: ${stats.lastExpenseDate}` : 'No expenses logged'}
                       </p>
                     </div>
@@ -1260,26 +1259,26 @@ export function ExpenseManager() {
                   </div>
                 </div>
 
-                <div className="overflow-x-auto rounded-xl border border-gray-200/80 dark:border-zinc-800 bg-gray-50/60 dark:bg-zinc-800/30">
-                  <table className="w-full text-[clamp(0.65rem,1vw,0.75rem)]">
-                    <thead>
-                      <tr className="border-b border-gray-200/80 dark:border-zinc-800 text-[10px] sm:text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400 bg-gray-100/70 dark:bg-zinc-800/60 whitespace-nowrap">
-                        <th className="py-2.5 px-3 text-left font-semibold">Date</th>
-                        <th className="py-2.5 px-2.5 text-left font-semibold">Ref #</th>
-                        <th className="py-2.5 px-3 text-left font-semibold">Category / Details</th>
-                        <th className="py-2.5 px-3 text-right font-semibold">Amount (Rs)</th>
+                <div className="max-h-[215px] overflow-y-auto overflow-x-auto rounded-xl border border-gray-200/80 dark:border-zinc-800 bg-gray-50/60 dark:bg-zinc-800/30">
+                  <table className="w-full text-[clamp(0.62rem,0.95vw,0.75rem)]">
+                    <thead className="sticky top-0 z-10">
+                      <tr className="border-b border-gray-200/80 dark:border-zinc-800 text-[clamp(0.58rem,0.85vw,0.7rem)] font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400 bg-gray-100 dark:bg-zinc-800 whitespace-nowrap">
+                        <th className="py-2 sm:py-2.5 px-2.5 sm:px-3 text-left font-semibold">Date</th>
+                        <th className="py-2 sm:py-2.5 px-2 sm:px-2.5 text-left font-semibold">Ref #</th>
+                        <th className="py-2 sm:py-2.5 px-2.5 sm:px-3 text-left font-semibold">Category / Details</th>
+                        <th className="py-2 sm:py-2.5 px-2.5 sm:px-3 text-right font-semibold">Amount (Rs)</th>
                         <th className="py-2 sm:py-2.5 px-1 sm:px-2 text-center font-semibold w-7 sm:w-10">Act</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100 dark:divide-zinc-800/60">
-                      {recentEntries.length === 0 ? (
+                      {accountEntries.length === 0 ? (
                         <tr>
                           <td colSpan={5} className="py-3 px-3 text-center text-xs text-gray-400 dark:text-zinc-500 italic">
                             No expenses recorded yet
                           </td>
                         </tr>
                       ) : (
-                        recentEntries.map((entry) => (
+                        accountEntries.map((entry) => (
                           <tr key={entry.id} className="hover:bg-indigo-50/20 dark:hover:bg-indigo-950/10 transition-colors">
                             <td className="py-2.5 px-3 font-mono font-medium text-gray-800 dark:text-zinc-200 text-xs">
                               <div>{entry.date}</div>
@@ -1528,33 +1527,33 @@ export function ExpenseManager() {
           VIEW ALL EXPENSES HISTORY MODAL
       ========================================================================= */}
       {historyTarget && (
-        <div className="fixed inset-0 !m-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-[80] p-4 overflow-y-auto animate-in fade-in duration-150">
-          <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-2xl max-w-4xl w-full shadow-2xl p-6 relative my-8 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-gray-200 dark:border-zinc-800">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-900 flex items-center justify-center text-indigo-600">
-                  <Wallet className="w-5 h-5" />
+        <div className="fixed inset-0 !m-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-[80] p-3 sm:p-5 overflow-hidden animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-2xl max-w-4xl w-full max-h-[88dvh] flex flex-col shadow-2xl p-[clamp(0.85rem,2vw,1.5rem)] relative space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-gray-200 dark:border-zinc-800 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-900 flex items-center justify-center text-indigo-600 shrink-0">
+                  <Wallet className="w-4 h-4 sm:w-5 sm:h-5" />
                 </div>
-                <div>
-                  <h3 className="text-xl font-bold text-gray-900 dark:text-zinc-100">
+                <div className="min-w-0">
+                  <h3 className="text-[clamp(0.95rem,1.8vw,1.25rem)] font-bold text-gray-900 dark:text-zinc-100 truncate">
                     Expense History - {historyTarget}
                   </h3>
-                  <p className="text-xs text-gray-500 dark:text-zinc-400">
+                  <p className="text-[clamp(0.65rem,0.95vw,0.75rem)] text-gray-500 dark:text-zinc-400">
                     All recorded operational vouchers and overheads
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
                     handleOpenStatement(historyTarget);
                     setHistoryTarget(null);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-gray-200 dark:border-zinc-700 text-xs font-semibold hover:bg-gray-100 dark:hover:bg-zinc-800 text-gray-700 dark:text-zinc-300 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl border border-gray-200 dark:border-zinc-700 text-xs font-semibold hover:bg-gray-100 dark:hover:bg-zinc-800 text-gray-700 dark:text-zinc-300 cursor-pointer"
                 >
-                  <Printer className="w-4 h-4" />
+                  <Printer className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   <span>Statement PDF</span>
                 </button>
 
@@ -1569,7 +1568,7 @@ export function ExpenseManager() {
             </div>
 
             {/* Table of all entries for this vehicle / target */}
-            <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-zinc-800 max-h-[calc(100dvh-14rem)] overflow-y-auto">
+            <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-zinc-800 flex-1 min-h-0 overflow-y-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-gray-100/80 dark:bg-zinc-800 border-b border-gray-200 dark:border-zinc-800 text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400 sticky top-0 z-10">
                   <tr>

@@ -1014,7 +1014,6 @@ export function MaintenanceManager() {
               });
 
             const stats = calculateMaintenanceSummary(vehicleEntries);
-            const recentEntries = vehicleEntries.slice(0, 4);
 
             return (
               <div
@@ -1071,15 +1070,15 @@ export function MaintenanceManager() {
                         {isReorderMode && (
                           <GripVertical className="w-4 h-4 text-blue-500 cursor-grab active:cursor-grabbing shrink-0" />
                         )}
-                        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
-                          <Truck className="w-4 h-4 sm:w-5 sm:h-5" />
+                        <div className="w-[clamp(1.75rem,2.6vw,2.25rem)] h-[clamp(1.75rem,2.6vw,2.25rem)] rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+                          <Truck className="w-[clamp(0.95rem,1.4vw,1.25rem)] h-[clamp(0.95rem,1.4vw,1.25rem)]" />
                         </div>
                       </div>
                       <div className="min-w-0">
-                        <h3 className="text-[clamp(0.9rem,1.6vw,1.2rem)] font-extrabold font-mono text-gray-900 dark:text-zinc-100 tracking-tight truncate">
+                        <h3 className="text-[clamp(0.85rem,1.45vw,1.15rem)] font-extrabold font-mono text-gray-900 dark:text-zinc-100 tracking-tight leading-tight truncate">
                           {vehicle.registrationNumber}
                         </h3>
-                        <p className="text-[clamp(0.65rem,0.95vw,0.75rem)] font-mono font-semibold text-emerald-700 dark:text-emerald-400 truncate">
+                        <p className="text-[clamp(0.6rem,0.88vw,0.74rem)] font-mono font-semibold text-emerald-700 dark:text-emerald-400 leading-tight truncate mt-0.5">
                           {stats.serviceCount > 0 ? `Last: ${stats.lastServiceDate}` : 'No repairs logged'}
                         </p>
                       </div>
@@ -1248,26 +1247,26 @@ export function MaintenanceManager() {
                     </div>
                   </div>
 
-                  <div className="overflow-x-auto rounded-xl border border-gray-200/80 dark:border-zinc-800 bg-gray-50/60 dark:bg-zinc-800/30">
-                    <table className="w-full text-[clamp(0.65rem,1vw,0.75rem)]">
-                      <thead>
-                        <tr className="border-b border-gray-200/80 dark:border-zinc-800 text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400 bg-gray-100/70 dark:bg-zinc-800/60">
-                          <th className="py-2.5 px-3 text-left font-semibold">Date</th>
-                          <th className="py-2.5 px-2.5 text-left font-semibold">Bill #</th>
-                          <th className="py-2.5 px-3 text-left font-semibold">Repair Work Done</th>
-                          <th className="py-2.5 px-3 text-right font-semibold">Amount (Rs)</th>
+                  <div className="max-h-[215px] overflow-y-auto overflow-x-auto rounded-xl border border-gray-200/80 dark:border-zinc-800 bg-gray-50/60 dark:bg-zinc-800/30">
+                    <table className="w-full text-[clamp(0.62rem,0.95vw,0.75rem)]">
+                      <thead className="sticky top-0 z-10">
+                        <tr className="border-b border-gray-200/80 dark:border-zinc-800 text-[clamp(0.58rem,0.85vw,0.7rem)] font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400 bg-gray-100 dark:bg-zinc-800">
+                          <th className="py-2 sm:py-2.5 px-2.5 sm:px-3 text-left font-semibold">Date</th>
+                          <th className="py-2 sm:py-2.5 px-2 sm:px-2.5 text-left font-semibold">Bill #</th>
+                          <th className="py-2 sm:py-2.5 px-2.5 sm:px-3 text-left font-semibold">Repair Work Done</th>
+                          <th className="py-2 sm:py-2.5 px-2.5 sm:px-3 text-right font-semibold">Amount (Rs)</th>
                           <th className="py-2 sm:py-2.5 px-1 sm:px-2 text-center font-semibold w-7 sm:w-10">Act</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-100 dark:divide-zinc-800/60">
-                        {recentEntries.length === 0 ? (
+                        {vehicleEntries.length === 0 ? (
                           <tr>
                             <td colSpan={5} className="py-3 px-3 text-center text-xs text-gray-400 dark:text-zinc-500 italic">
                               No repair entries recorded yet
                             </td>
                           </tr>
                         ) : (
-                          recentEntries.map((entry) => (
+                          vehicleEntries.map((entry) => (
                             <tr key={entry.id} className="hover:bg-emerald-50/20 dark:hover:bg-emerald-950/10 transition-colors">
                               <td className="py-2.5 px-3 font-mono font-medium text-gray-800 dark:text-zinc-200 text-xs">
                                 <div>{entry.date}</div>
@@ -1520,33 +1519,33 @@ export function MaintenanceManager() {
           VIEW ALL REPAIR HISTORY MODAL FOR A VEHICLE
       ========================================================================= */}
       {historyVehicle && (
-        <div className="fixed inset-0 !m-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-[80] p-4 overflow-y-auto animate-in fade-in duration-150">
-          <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-2xl max-w-4xl w-full shadow-2xl p-6 relative my-8 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-gray-200 dark:border-zinc-800">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900 flex items-center justify-center text-emerald-600">
-                  <Wrench className="w-5 h-5" />
+        <div className="fixed inset-0 !m-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-[80] p-3 sm:p-5 overflow-hidden animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-2xl max-w-4xl w-full max-h-[88dvh] flex flex-col shadow-2xl p-[clamp(0.85rem,2vw,1.5rem)] relative space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-gray-200 dark:border-zinc-800 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900 flex items-center justify-center text-emerald-600 shrink-0">
+                  <Wrench className="w-4 h-4 sm:w-5 sm:h-5" />
                 </div>
-                <div>
-                  <h3 className="text-xl font-bold text-gray-900 dark:text-zinc-100">
+                <div className="min-w-0">
+                  <h3 className="text-[clamp(0.95rem,1.8vw,1.25rem)] font-bold text-gray-900 dark:text-zinc-100 truncate">
                     Repair & Maintenance History - {historyVehicle}
                   </h3>
-                  <p className="text-xs text-gray-500 dark:text-zinc-400">
+                  <p className="text-[clamp(0.65rem,0.95vw,0.75rem)] text-gray-500 dark:text-zinc-400">
                     All recorded servicing, spare parts, and workshop records
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
                     handleOpenStatement(historyVehicle);
                     setHistoryVehicle(null);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-gray-200 dark:border-zinc-700 text-xs font-semibold hover:bg-gray-100 dark:hover:bg-zinc-800 text-gray-700 dark:text-zinc-300 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl border border-gray-200 dark:border-zinc-700 text-xs font-semibold hover:bg-gray-100 dark:hover:bg-zinc-800 text-gray-700 dark:text-zinc-300 cursor-pointer"
                 >
-                  <Printer className="w-4 h-4" />
+                  <Printer className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   <span>Statement PDF</span>
                 </button>
 
@@ -1561,7 +1560,7 @@ export function MaintenanceManager() {
             </div>
 
             {/* Table of all entries for this vehicle */}
-            <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-zinc-800 max-h-[calc(100dvh-14rem)] overflow-y-auto">
+            <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-zinc-800 flex-1 min-h-0 overflow-y-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-gray-100/80 dark:bg-zinc-800 border-b border-gray-200 dark:border-zinc-800 text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400 sticky top-0 z-10">
                   <tr>

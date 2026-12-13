@@ -690,15 +690,15 @@ export function VehicleManager() {
                         {isReorderMode && (
                           <GripVertical className="w-4 h-4 text-blue-500 cursor-grab active:cursor-grabbing shrink-0" />
                         )}
-                        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-900 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
-                          <Truck className="w-4 h-4 sm:w-5 sm:h-5" />
+                        <div className="w-[clamp(1.75rem,2.6vw,2.25rem)] h-[clamp(1.75rem,2.6vw,2.25rem)] rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-900 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
+                          <Truck className="w-[clamp(0.95rem,1.4vw,1.25rem)] h-[clamp(0.95rem,1.4vw,1.25rem)]" />
                         </div>
                       </div>
                       <div className="min-w-0">
-                        <h3 className="text-[clamp(0.9rem,1.6vw,1.2rem)] font-extrabold font-mono text-gray-900 dark:text-zinc-100 tracking-tight truncate">
+                        <h3 className="text-[clamp(0.85rem,1.45vw,1.15rem)] font-extrabold font-mono text-gray-900 dark:text-zinc-100 tracking-tight leading-tight truncate">
                           {vehicle.registrationNumber}
                         </h3>
-                        <p className="text-[clamp(0.65rem,0.95vw,0.75rem)] font-mono font-semibold text-blue-700 dark:text-blue-400 truncate">
+                        <p className="text-[clamp(0.6rem,0.88vw,0.74rem)] font-mono font-semibold text-blue-700 dark:text-blue-400 leading-tight truncate mt-0.5">
                           {totalRecordedKm > 0 ? `${totalRecordedKm.toLocaleString('en-IN')} KM logged` : 'Fleet Vehicle'}
                         </p>
                       </div>
