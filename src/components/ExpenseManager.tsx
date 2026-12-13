@@ -1260,14 +1260,14 @@ export function ExpenseManager() {
                 </div>
 
                 <div className="max-h-[215px] overflow-y-auto overflow-x-auto rounded-xl border border-gray-200/80 dark:border-zinc-800 bg-gray-50/60 dark:bg-zinc-800/30">
-                  <table className="w-full text-[clamp(0.62rem,0.95vw,0.75rem)]">
-                    <thead className="sticky top-0 z-10">
-                      <tr className="border-b border-gray-200/80 dark:border-zinc-800 text-[clamp(0.58rem,0.85vw,0.7rem)] font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400 bg-gray-100 dark:bg-zinc-800 whitespace-nowrap">
-                        <th className="py-2 sm:py-2.5 px-2.5 sm:px-3 text-left font-semibold">Date</th>
-                        <th className="py-2 sm:py-2.5 px-2 sm:px-2.5 text-left font-semibold">Ref #</th>
-                        <th className="py-2 sm:py-2.5 px-2.5 sm:px-3 text-left font-semibold">Category / Details</th>
-                        <th className="py-2 sm:py-2.5 px-2.5 sm:px-3 text-right font-semibold">Amount (Rs)</th>
-                        <th className="py-2 sm:py-2.5 px-1 sm:px-2 text-center font-semibold w-7 sm:w-10">Act</th>
+                  <table className="w-full border-separate border-spacing-0 text-[clamp(0.62rem,0.95vw,0.75rem)]">
+                    <thead className="sticky top-0 z-10 bg-gray-100 dark:bg-zinc-800">
+                      <tr className="text-[clamp(0.58rem,0.85vw,0.7rem)] font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400 whitespace-nowrap">
+                        <th className="py-2 sm:py-2.5 px-2 sm:px-3 text-left font-semibold bg-gray-100 dark:bg-zinc-800 border-b border-gray-200/80 dark:border-zinc-700">Date</th>
+                        <th className="py-2 sm:py-2.5 px-2 sm:px-2.5 text-left font-semibold bg-gray-100 dark:bg-zinc-800 border-b border-gray-200/80 dark:border-zinc-700">Ref #</th>
+                        <th className="py-2 sm:py-2.5 px-2 sm:px-3 text-left font-semibold bg-gray-100 dark:bg-zinc-800 border-b border-gray-200/80 dark:border-zinc-700">Category / Details</th>
+                        <th className="py-2 sm:py-2.5 px-2 sm:px-3 text-right font-semibold bg-gray-100 dark:bg-zinc-800 border-b border-gray-200/80 dark:border-zinc-700">Amount (Rs)</th>
+                        <th className="py-2 sm:py-2.5 px-1 sm:px-2 text-center font-semibold w-7 sm:w-10 bg-gray-100 dark:bg-zinc-800 border-b border-gray-200/80 dark:border-zinc-700">Act</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100 dark:divide-zinc-800/60">
@@ -1280,28 +1280,28 @@ export function ExpenseManager() {
                       ) : (
                         accountEntries.map((entry) => (
                           <tr key={entry.id} className="hover:bg-indigo-50/20 dark:hover:bg-indigo-950/10 transition-colors">
-                            <td className="py-2.5 px-3 font-mono font-medium text-gray-800 dark:text-zinc-200 text-xs">
+                            <td className="py-2 sm:py-2.5 px-2 sm:px-3 font-mono font-medium text-gray-800 dark:text-zinc-200 whitespace-nowrap">
                               <div>{entry.date}</div>
                               {entry.paidTo && (
-                                <div className="text-[11px] text-gray-500 dark:text-zinc-400 font-sans truncate max-w-[120px]">
+                                <div className="text-[clamp(0.56rem,0.8vw,0.68rem)] text-gray-500 dark:text-zinc-400 font-sans truncate max-w-[115px]">
                                   {entry.paidTo}
                                 </div>
                               )}
                             </td>
-                            <td className="py-2.5 px-2.5 font-mono text-gray-600 dark:text-zinc-400 text-xs font-semibold">
+                            <td className="py-2 sm:py-2.5 px-2 sm:px-2.5 font-mono text-gray-600 dark:text-zinc-400 font-semibold whitespace-nowrap">
                               {entry.voucherNumber || '-'}
                             </td>
-                            <td className="py-2.5 px-3 text-left">
-                              <span className="inline-block px-2 py-0.5 rounded text-xs font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 mb-0.5">
+                            <td className="py-2 sm:py-2.5 px-2 sm:px-3 text-left">
+                              <span className="inline-block px-1.5 sm:px-2 py-0.5 rounded text-[clamp(0.58rem,0.85vw,0.72rem)] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 mb-0.5 whitespace-nowrap">
                                 {entry.category}
                               </span>
                               {entry.description && (
-                                <div className="text-[11px] text-gray-600 dark:text-zinc-400 truncate max-w-[190px]">
+                                <div className="text-[clamp(0.56rem,0.82vw,0.68rem)] text-gray-600 dark:text-zinc-400 truncate max-w-[165px]">
                                   {entry.description}
                                 </div>
                               )}
                             </td>
-                            <td className="py-2.5 px-3 text-right font-mono font-bold text-gray-900 dark:text-zinc-100 text-xs">
+                            <td className="py-2 sm:py-2.5 px-2 sm:px-3 text-right font-mono font-bold text-gray-900 dark:text-zinc-100 whitespace-nowrap">
                               Rs.{Math.round(entry.amount).toLocaleString('en-IN')}
                             </td>
                             <td className="py-1.5 sm:py-2 px-1 sm:px-2 text-center">

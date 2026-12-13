@@ -1431,15 +1431,15 @@ export function FuelManager() {
                   </div>
 
                   <div className="max-h-[215px] overflow-y-auto overflow-x-auto rounded-xl border border-gray-200/80 dark:border-zinc-800 bg-gray-50/60 dark:bg-zinc-800/30">
-                    <table className="w-full text-[clamp(0.62rem,0.95vw,0.75rem)]">
-                      <thead className="sticky top-0 z-10">
-                        <tr className="border-b border-gray-200/80 dark:border-zinc-800 text-[clamp(0.58rem,0.85vw,0.7rem)] font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400 bg-gray-100 dark:bg-zinc-800">
-                          <th className="py-2 sm:py-2.5 px-2.5 sm:px-3 text-left font-semibold">Date</th>
-                          <th className="py-2 sm:py-2.5 px-2 sm:px-2.5 text-left font-semibold">Bill #</th>
-                          <th className="py-2 sm:py-2.5 px-2 sm:px-2.5 text-center font-semibold">Fuel</th>
-                          <th className="py-2 sm:py-2.5 px-2.5 sm:px-3 text-right font-semibold">Liters</th>
-                          <th className="py-2 sm:py-2.5 px-2.5 sm:px-3 text-right font-semibold">Total (Rs)</th>
-                          <th className="py-2 sm:py-2.5 px-1 sm:px-2 text-center font-semibold w-7 sm:w-10">Act</th>
+                    <table className="w-full border-separate border-spacing-0 text-[clamp(0.62rem,0.95vw,0.75rem)]">
+                      <thead className="sticky top-0 z-10 bg-gray-100 dark:bg-zinc-800">
+                        <tr className="text-[clamp(0.58rem,0.85vw,0.7rem)] font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400">
+                          <th className="py-2 sm:py-2.5 px-2 sm:px-3 text-left font-semibold bg-gray-100 dark:bg-zinc-800 border-b border-gray-200/80 dark:border-zinc-700 whitespace-nowrap">Date</th>
+                          <th className="py-2 sm:py-2.5 px-2 sm:px-2.5 text-left font-semibold bg-gray-100 dark:bg-zinc-800 border-b border-gray-200/80 dark:border-zinc-700 whitespace-nowrap">Bill #</th>
+                          <th className="py-2 sm:py-2.5 px-2 sm:px-2.5 text-center font-semibold bg-gray-100 dark:bg-zinc-800 border-b border-gray-200/80 dark:border-zinc-700 whitespace-nowrap">Fuel</th>
+                          <th className="py-2 sm:py-2.5 px-2 sm:px-3 text-right font-semibold bg-gray-100 dark:bg-zinc-800 border-b border-gray-200/80 dark:border-zinc-700 whitespace-nowrap">Liters</th>
+                          <th className="py-2 sm:py-2.5 px-2 sm:px-3 text-right font-semibold bg-gray-100 dark:bg-zinc-800 border-b border-gray-200/80 dark:border-zinc-700 whitespace-nowrap">Total (Rs)</th>
+                          <th className="py-2 sm:py-2.5 px-1 sm:px-2 text-center font-semibold w-7 sm:w-10 bg-gray-100 dark:bg-zinc-800 border-b border-gray-200/80 dark:border-zinc-700 whitespace-nowrap">Act</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-100 dark:divide-zinc-800/60">
@@ -1452,20 +1452,20 @@ export function FuelManager() {
                         ) : (
                           vehicleEntries.map((entry) => (
                             <tr key={entry.id} className="hover:bg-amber-50/20 dark:hover:bg-amber-950/10 transition-colors">
-                              <td className="py-2.5 px-3 font-mono font-medium text-gray-800 dark:text-zinc-200 text-xs">
+                              <td className="py-2 sm:py-2.5 px-2 sm:px-3 font-mono font-medium text-gray-800 dark:text-zinc-200 whitespace-nowrap">
                                 <div>{entry.date}</div>
                                 {entry.bunkName && (
-                                  <div className="text-[11px] text-gray-500 dark:text-zinc-400 font-sans truncate max-w-[120px]">
+                                  <div className="text-[clamp(0.56rem,0.8vw,0.68rem)] text-gray-500 dark:text-zinc-400 font-sans truncate max-w-[115px]">
                                     {entry.bunkName}
                                   </div>
                                 )}
                               </td>
-                              <td className="py-2.5 px-2.5 font-mono text-gray-600 dark:text-zinc-400 text-xs font-semibold">
+                              <td className="py-2 sm:py-2.5 px-2 sm:px-2.5 font-mono text-gray-600 dark:text-zinc-400 font-semibold whitespace-nowrap">
                                 {entry.billNumber || '-'}
                               </td>
-                              <td className="py-2.5 px-2.5 text-center">
+                              <td className="py-2 sm:py-2.5 px-2 sm:px-2.5 text-center whitespace-nowrap">
                                 <span
-                                  className={`inline-block px-2 py-0.5 rounded text-xs font-bold uppercase ${
+                                  className={`inline-block px-1.5 sm:px-2 py-0.5 rounded text-[clamp(0.58rem,0.85vw,0.72rem)] font-bold uppercase ${
                                     entry.particulars === 'Diesel'
                                       ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
                                       : 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
@@ -1474,10 +1474,10 @@ export function FuelManager() {
                                   {entry.particulars}
                                 </span>
                               </td>
-                              <td className="py-2.5 px-3 text-right font-mono font-medium text-gray-700 dark:text-zinc-300 text-xs">
+                              <td className="py-2 sm:py-2.5 px-2 sm:px-3 text-right font-mono font-medium text-gray-700 dark:text-zinc-300 whitespace-nowrap">
                                 {entry.liters.toFixed(2)} L
                               </td>
-                              <td className="py-2.5 px-3 text-right font-mono font-bold text-gray-900 dark:text-zinc-100 text-xs">
+                              <td className="py-2 sm:py-2.5 px-2 sm:px-3 text-right font-mono font-bold text-gray-900 dark:text-zinc-100 whitespace-nowrap">
                                 Rs.{Math.round(entry.totalAmount).toLocaleString('en-IN')}
                               </td>
                               <td className="py-1.5 sm:py-2 px-1 sm:px-2 text-center">
@@ -1591,17 +1591,17 @@ export function FuelManager() {
                     key={stat.vehicleNumber}
                     className="hover:bg-gray-50/80 dark:hover:bg-zinc-800/40 transition-colors"
                   >
-                    <td className="py-3 px-4">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200/70 dark:border-amber-900/60 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
-                          <Truck className="w-4 h-4" />
+                    <td className="py-3 px-3 sm:px-4 whitespace-nowrap">
+                      <div className="flex items-center gap-2 sm:gap-2.5">
+                        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200/70 dark:border-amber-900/60 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
+                          <Truck className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                         </div>
                         <div>
-                          <div className="font-mono font-bold text-gray-900 dark:text-zinc-100 text-xs sm:text-sm">
+                          <div className="font-mono font-bold text-gray-900 dark:text-zinc-100 text-[clamp(0.7rem,1.05vw,0.875rem)] whitespace-nowrap">
                             {stat.vehicleNumber}
                           </div>
                           {stat.model && (
-                            <div className="text-[11px] text-gray-500 dark:text-zinc-400">
+                            <div className="text-[10px] sm:text-[11px] text-gray-500 dark:text-zinc-400 whitespace-nowrap">
                               {stat.model}
                             </div>
                           )}

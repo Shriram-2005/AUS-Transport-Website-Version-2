@@ -225,7 +225,7 @@ export default function DashboardPage() {
   const currentTabLabel = activeItem.label;
 
   return (
-    <div className="min-h-screen flex flex-col bg-white dark:bg-black text-black dark:text-white transition-colors duration-200 print:min-h-0 print:h-auto print:bg-white print:text-black print:block">
+    <div className="h-dvh flex flex-col overflow-hidden bg-white dark:bg-black text-black dark:text-white transition-colors duration-200 print:min-h-0 print:h-auto print:overflow-visible print:bg-white print:text-black print:block">
       {/* Top Header across all displays with single responsive toggle morphing Menu -> X */}
       <DashboardHeader
         onToggleSidebar={handleToggle}
@@ -236,7 +236,7 @@ export default function DashboardPage() {
         activeTabLabel={currentTabLabel}
       />
 
-      <div className="flex-1 flex relative print:block print:h-auto print:overflow-visible">
+      <div className="flex-1 min-h-0 flex relative overflow-hidden print:block print:h-auto print:overflow-visible">
         {/* Mobile & Tablet Backdrop Overlay (Active only on screens < lg) */}
         {menuOpen && (
           <div
@@ -316,7 +316,7 @@ export default function DashboardPage() {
         </aside>
 
         {/* Dashboard Main Workspace */}
-        <main className="flex-1 p-3 sm:p-5 md:p-6 overflow-y-auto min-w-0 print:p-0 print:m-0 print:overflow-visible print:h-auto">
+        <main className="flex-1 min-h-0 p-3 sm:p-5 md:p-6 overflow-y-auto min-w-0 overscroll-contain print:p-0 print:m-0 print:overflow-visible print:h-auto">
           {activeTab === 'invoices' ? (
             <InvoiceManager />
           ) : activeTab === 'vehicles' ? (
