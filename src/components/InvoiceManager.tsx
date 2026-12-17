@@ -53,7 +53,7 @@ import {
 } from 'lucide-react';
 import JSZip from 'jszip';
 import { jsPDF } from 'jspdf';
-import { toPng } from 'html-to-image';
+import { toPng, toJpeg } from 'html-to-image';
 import { CustomDatePicker } from './CustomDatePicker';
 import { EditableSelectDropdown } from './EditableSelectDropdown';
 import { KpiDashboardBar } from './KpiDashboardBar';
@@ -306,6 +306,7 @@ export function InvoiceManager() {
 
   // Bulk Bill Selection & Single PDF / Multi-ZIP Download states
   const [isSelectExportMode, setIsSelectExportMode] = useState<boolean>(false);
+  const [pdfQualityLevel, setPdfQualityLevel] = useState<0 | 1 | 2>(1);
   const [selectedBillNumbers, setSelectedBillNumbers] = useState<string[]>([]);
   const [bulkSelectFromDate, setBulkSelectFromDate] = useState<string>('');
   const [bulkSelectToDate, setBulkSelectToDate] = useState<string>('');
@@ -2717,8 +2718,8 @@ export function InvoiceManager() {
 
         await waitForFramesAndImages(node);
 
-        const dataUrl = await toPng(node, {
-          pixelRatio: 2,
+        const commonCaptureOpts = {
+          pixelRatio: pdfQualityLevel === 0 ? 1.25 : pdfQualityLevel === 1 ? 1.75 : 2,
           backgroundColor: '#ffffff',
           cacheBust: true,
           width: node.offsetWidth,
@@ -2729,14 +2730,23 @@ export function InvoiceManager() {
             margin: '0',
             transform: 'none',
           },
-        });
+        };
 
         const pdf = new jsPDF({
           orientation: 'portrait',
           unit: 'mm',
           format: 'a4',
         });
-        pdf.addImage(dataUrl, 'PNG', 0, 0, 210, 297);
+
+        if (pdfQualityLevel === 2) {
+          const dataUrl = await toPng(node, commonCaptureOpts);
+          pdf.addImage(dataUrl, 'PNG', 0, 0, 210, 297);
+        } else {
+          const jpegQuality = pdfQualityLevel === 0 ? 0.65 : 0.85;
+          const compression = pdfQualityLevel === 0 ? 'FAST' : 'MEDIUM';
+          const dataUrl = await toJpeg(node, { ...commonCaptureOpts, quality: jpegQuality });
+          pdf.addImage(dataUrl, 'JPEG', 0, 0, 210, 297, undefined, compression);
+        }
 
         const safeNo = String(bill.billNumber || 'Unknown').replace(/[\\/:*?"<>|]/g, '-').trim();
         const safeVehicle = String(bill.vehicleNumber || '').replace(/[\\/:*?"<>|]/g, '-').trim();
@@ -5061,34 +5071,75 @@ export function InvoiceManager() {
                     )}
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={selectedBillNumbers.length === 0 || isBulkExporting}
-                    onClick={handleDownloadSelectedBills}
-                    className="h-9 inline-flex items-center justify-center gap-2 px-4 rounded-xl text-xs font-bold bg-black text-white dark:bg-white dark:text-black hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 transition-all cursor-pointer shadow-xs shrink-0"
-                  >
-                    {isBulkExporting ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        <span>
-                          {bulkExportProgress
-                            ? `Generating ${bulkExportProgress.current}/${bulkExportProgress.total}...`
-                            : 'Exporting...'}
+                  <div className="flex flex-wrap items-center gap-3 shrink-0">
+                    {/* PDF Quality Slider (Low / Medium / High) */}
+                    <div className="flex flex-col gap-1 px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-700 min-w-[175px]">
+                      <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider">
+                        <span className="text-gray-500 dark:text-zinc-400">PDF Quality</span>
+                        <span
+                          className={
+                            pdfQualityLevel === 0
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : pdfQualityLevel === 1
+                              ? 'text-blue-600 dark:text-blue-400'
+                              : 'text-purple-600 dark:text-purple-400'
+                          }
+                        >
+                          {pdfQualityLevel === 0 ? 'Low (Smallest)' : pdfQualityLevel === 1 ? 'Medium' : 'High (Best)'}
                         </span>
-                      </>
-                    ) : (
-                      <>
-                        <Download className="w-3.5 h-3.5" />
-                        <span>
-                          {selectedBillNumbers.length === 0
-                            ? 'Select Bills to Download'
-                            : selectedBillNumbers.length === 1
-                            ? 'Download PDF (1)'
-                            : `Download ZIP (${selectedBillNumbers.length})`}
-                        </span>
-                      </>
-                    )}
-                  </button>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={2}
+                        step={1}
+                        value={pdfQualityLevel}
+                        onChange={(e) => setPdfQualityLevel(Number(e.target.value) as 0 | 1 | 2)}
+                        aria-label="PDF Export Quality"
+                        className="w-full h-1.5 accent-blue-600 cursor-pointer"
+                      />
+                      <div className="flex items-center justify-between text-[9px] font-semibold text-gray-400 dark:text-zinc-500">
+                        <button type="button" onClick={() => setPdfQualityLevel(0)} className="hover:text-gray-700 dark:hover:text-zinc-200 cursor-pointer">
+                          Low
+                        </button>
+                        <button type="button" onClick={() => setPdfQualityLevel(1)} className="hover:text-gray-700 dark:hover:text-zinc-200 cursor-pointer">
+                          Medium
+                        </button>
+                        <button type="button" onClick={() => setPdfQualityLevel(2)} className="hover:text-gray-700 dark:hover:text-zinc-200 cursor-pointer">
+                          High
+                        </button>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={selectedBillNumbers.length === 0 || isBulkExporting}
+                      onClick={handleDownloadSelectedBills}
+                      className="h-9 inline-flex items-center justify-center gap-2 px-4 rounded-xl text-xs font-bold bg-black text-white dark:bg-white dark:text-black hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 transition-all cursor-pointer shadow-xs shrink-0"
+                    >
+                      {isBulkExporting ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <span>
+                            {bulkExportProgress
+                              ? `Generating ${bulkExportProgress.current}/${bulkExportProgress.total}...`
+                              : 'Exporting...'}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <Download className="w-3.5 h-3.5" />
+                          <span>
+                            {selectedBillNumbers.length === 0
+                              ? 'Select Bills to Download'
+                              : selectedBillNumbers.length === 1
+                              ? 'Download PDF (1)'
+                              : `Download ZIP (${selectedBillNumbers.length})`}
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
 
                 {showBulkDatePicker && (
