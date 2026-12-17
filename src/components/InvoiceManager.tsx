@@ -2739,7 +2739,10 @@ export function InvoiceManager() {
         pdf.addImage(dataUrl, 'PNG', 0, 0, 210, 297);
 
         const safeNo = String(bill.billNumber || 'Unknown').replace(/[\\/:*?"<>|]/g, '-').trim();
-        const fileName = `Invoice Number - ${safeNo}.pdf`;
+        const safeVehicle = String(bill.vehicleNumber || '').replace(/[\\/:*?"<>|]/g, '-').trim();
+        const fileName = safeVehicle
+          ? `Invoice Number - ${safeNo} - ${safeVehicle}.pdf`
+          : `Invoice Number - ${safeNo}.pdf`;
         generated.push({ fileName, pdf });
       }
 
