@@ -29,8 +29,16 @@ import {
   ArrowUp,
   ArrowDown,
   Gauge,
+  CheckCircle2,
+  Clock,
+  Filter,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import {
+  fetchPaymentMetaMap,
+  savePaymentMetaItem,
+  PaymentRecordMeta,
+} from '@/lib/paymentMeta';
 import {
   FuelEntry,
   getStoredFuelEntries,
@@ -91,6 +99,21 @@ export function FuelManager() {
   const [mileagePeriod, setMileagePeriod] = useState<'all' | 'month' | '3months' | 'custom'>('all');
   const [mileageFromDate, setMileageFromDate] = useState<string>('');
   const [mileageToDate, setMileageToDate] = useState<string>('');
+
+  // Fuel payment tracking & dashboard filters
+  const [fuelPayments, setFuelPayments] = useState<Record<string, PaymentRecordMeta>>({});
+  const [vehicleFilter, setVehicleFilter] = useState<string>('all');
+  const [fuelTypeFilter, setFuelTypeFilter] = useState<string>('all');
+  const [bunkFilter, setBunkFilter] = useState<string>('all');
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState<'all' | 'paid' | 'pending'>('all');
+  const [monthFilter, setMonthFilter] = useState<string>('all');
+
+  // Payment Received / Paid modal state
+  const [fuelPaymentTarget, setFuelPaymentTarget] = useState<FuelEntry | null>(null);
+  const [fuelPaymentDate, setFuelPaymentDate] = useState<string>('');
+  const [fuelPaymentAmountMode, setFuelPaymentAmountMode] = useState<'same' | 'different'>('same');
+  const [fuelPaymentAmountInput, setFuelPaymentAmountInput] = useState<string>('');
+  const [isSavingFuelPayment, setIsSavingFuelPayment] = useState(false);
 
   // Card reordering state
   const [isReorderMode, setIsReorderMode] = useState(false);
@@ -289,6 +312,9 @@ export function FuelManager() {
           }
         }
       }
+
+      const payMeta = await fetchPaymentMetaMap('__fuel_payments__', 'aus_fuel_payments_meta_v1');
+      setFuelPayments(payMeta);
       // 4. Sync invoices for mileage calculation
       try {
         const { data: iData, error: iErr } = await supabase.from('invoices').select('*');
@@ -422,12 +448,115 @@ export function FuelManager() {
     }
   }, [formLiters, formRate, isManualTotal]);
 
-  // Filter vehicles by search query and apply custom card order
+  const availableMonths = useMemo(() => {
+    const map = new Map<string, string>();
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    for (const e of fuelEntries) {
+      const parts = (e.date || '').split('-');
+      if (parts.length !== 3) continue;
+      const m = parseInt(parts[1], 10);
+      const y = parseInt(parts[2], 10);
+      if (Number.isNaN(m) || Number.isNaN(y) || m < 1 || m > 12) continue;
+      const key = `${y}-${String(m).padStart(2, '0')}`;
+      if (!map.has(key)) map.set(key, `${monthNames[m - 1]} ${y}`);
+    }
+    return Array.from(map.entries())
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([value, label]) => ({ value, label }));
+  }, [fuelEntries]);
+
+  const filteredFuelEntries = useMemo(() => {
+    const now = new Date();
+    const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
+    const fifteenDaysAgo = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 14, 0, 0, 0, 0).getTime();
+    const q = searchQuery.trim().toLowerCase();
+
+    return fuelEntries.filter((e) => {
+      if (vehicleFilter !== 'all' && e.vehicleNumber !== vehicleFilter) return false;
+      if (fuelTypeFilter !== 'all' && e.particulars !== fuelTypeFilter) return false;
+      if (bunkFilter !== 'all' && (e.bunkName || '') !== bunkFilter) return false;
+      const pay = fuelPayments[e.id];
+      const isPaid = pay?.status === 'paid';
+      if (paymentStatusFilter === 'paid' && !isPaid) return false;
+      if (paymentStatusFilter === 'pending' && isPaid) return false;
+
+      if (monthFilter === '15days') {
+        const ts = parseDateToTimestamp(e.date);
+        if (!ts || ts < fifteenDaysAgo || ts > todayEnd) return false;
+      } else if (monthFilter !== 'all') {
+        const parts = (e.date || '').split('-');
+        if (parts.length !== 3) return false;
+        const ym = `${parts[2]}-${parts[1].padStart(2, '0')}`;
+        if (ym !== monthFilter) return false;
+      }
+
+      if (q) {
+        const hay = `${e.vehicleNumber} ${e.billNumber || ''} ${e.bunkName || ''} ${e.particulars} ${e.date}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [fuelEntries, fuelPayments, vehicleFilter, fuelTypeFilter, bunkFilter, paymentStatusFilter, monthFilter, searchQuery]);
+
+  const openFuelPaymentModal = useCallback((entry: FuelEntry) => {
+    const existing = fuelPayments[entry.id];
+    const now = new Date();
+    const todayStr = `${String(now.getDate()).padStart(2, '0')}-${String(now.getMonth() + 1).padStart(2, '0')}-${now.getFullYear()}`;
+    setFuelPaymentTarget(entry);
+    setFuelPaymentDate(existing?.paymentDate || todayStr);
+    const mode = existing?.amountMode === 'different' ? 'different' : 'same';
+    setFuelPaymentAmountMode(mode);
+    setFuelPaymentAmountInput(
+      mode === 'different' && typeof existing?.receivedAmount === 'number'
+        ? String(existing.receivedAmount)
+        : String(Math.round(entry.totalAmount))
+    );
+  }, [fuelPayments]);
+
+  const handleSaveFuelPayment = useCallback(async () => {
+    if (!fuelPaymentTarget) return;
+    const entry = fuelPaymentTarget;
+    const isDiff = fuelPaymentAmountMode === 'different';
+    const parsed = parseFloat(fuelPaymentAmountInput);
+    const finalAmt = isDiff ? (Number.isFinite(parsed) && parsed >= 0 ? parsed : 0) : entry.totalAmount;
+    const meta: PaymentRecordMeta = {
+      status: 'paid',
+      paymentDate: fuelPaymentDate.trim(),
+      receivedAmount: finalAmt,
+      amountMode: isDiff ? 'different' : 'same',
+      updatedAt: new Date().toISOString(),
+    };
+    const nextMap = { ...fuelPayments, [entry.id]: meta };
+    setIsSavingFuelPayment(true);
+    setFuelPayments(nextMap);
+    try {
+      await savePaymentMetaItem('__fuel_payments__', entry.id, meta, nextMap, 'aus_fuel_payments_meta_v1');
+      setFuelPaymentTarget(null);
+    } finally {
+      setIsSavingFuelPayment(false);
+    }
+  }, [fuelPaymentTarget, fuelPaymentAmountMode, fuelPaymentAmountInput, fuelPaymentDate, fuelPayments]);
+
+  const handleMarkFuelPending = useCallback(async (entryId: string) => {
+    const nextMap = { ...fuelPayments };
+    delete nextMap[entryId];
+    setFuelPayments(nextMap);
+    await savePaymentMetaItem('__fuel_payments__', entryId, null, nextMap, 'aus_fuel_payments_meta_v1');
+  }, [fuelPayments]);
+
+  // Filter vehicles by search query & vehicle filter and apply custom card order
   const filteredVehicles = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const list = !q ? vehicles : vehicles.filter((v) => v.registrationNumber.toLowerCase().includes(q));
+    let list = vehicles;
+    if (vehicleFilter !== 'all') {
+      list = list.filter((v) => v.registrationNumber === vehicleFilter);
+    }
+    if (q) {
+      const matchingVehiclesFromEntries = new Set(filteredFuelEntries.map((e) => e.vehicleNumber));
+      list = list.filter((v) => v.registrationNumber.toLowerCase().includes(q) || matchingVehiclesFromEntries.has(v.registrationNumber));
+    }
     return applyCardOrder(list, (v) => v.registrationNumber, 'fuel');
-  }, [vehicles, searchQuery, cardOrderVersion]);
+  }, [vehicles, vehicleFilter, searchQuery, filteredFuelEntries, cardOrderVersion]);
 
   // Apply period preset for Mileage table
   const applyMileagePeriod = useCallback((period: 'all' | 'month' | '3months' | 'custom') => {
@@ -937,13 +1066,17 @@ export function FuelManager() {
 
   // Pure Database KPI Cards for Fuel Management
   const fuelCards = useMemo<KpiCardDefinition[]>(() => {
-    const summary = calculateFuelSummary(fuelEntries);
-    const uniqueVehiclesFueled = new Set(fuelEntries.map((e) => e.vehicleNumber).filter(Boolean)).size;
+    const summary = calculateFuelSummary(filteredFuelEntries);
+    const uniqueVehiclesFueled = new Set(filteredFuelEntries.map((e) => e.vehicleNumber).filter(Boolean)).size;
 
     let thisMonthAmount = 0;
     let thisMonthLiters = 0;
     let dieselLiters = 0;
     let dieselAmount = 0;
+    let paidTotal = 0;
+    let paidCount = 0;
+    let pendingTotal = 0;
+    let pendingCount = 0;
     const vehicleSpendMap: Record<string, number> = {};
 
     const now = new Date();
@@ -955,9 +1088,17 @@ export function FuelManager() {
     ];
     const currentMonthName = `${monthNames[now.getMonth()]} ${currentYear}`;
 
-    fuelEntries.forEach((e) => {
+    filteredFuelEntries.forEach((e) => {
       const amount = Number(e.totalAmount) || 0;
       const liters = Number(e.liters) || 0;
+      const pay = fuelPayments[e.id];
+      if (pay?.status === 'paid') {
+        paidTotal += typeof pay.receivedAmount === 'number' ? pay.receivedAmount : amount;
+        paidCount += 1;
+      } else {
+        pendingTotal += amount;
+        pendingCount += 1;
+      }
 
       if (e.particulars === 'Diesel') {
         dieselLiters += liters;
@@ -1003,6 +1144,24 @@ export function FuelManager() {
         description: 'Total spend across all fuel receipts',
       },
       {
+        key: 'paid_fuel',
+        title: 'Paid / Settled',
+        value: `Rs.${Math.round(paidTotal).toLocaleString('en-IN')}`,
+        subtitle: `${paidCount} ${paidCount === 1 ? 'bill' : 'bills'} settled`,
+        icon: 'check',
+        color: 'emerald',
+        description: 'Total fuel amount marked as paid / settled',
+      },
+      {
+        key: 'pending_fuel',
+        title: 'Pending Payment',
+        value: `Rs.${Math.round(pendingTotal).toLocaleString('en-IN')}`,
+        subtitle: `${pendingCount} ${pendingCount === 1 ? 'bill' : 'bills'} pending`,
+        icon: 'clock',
+        color: 'rose',
+        description: 'Unpaid fuel bills remaining to be settled',
+      },
+      {
         key: 'total_liters',
         title: 'Fuel Dispensed',
         value: `${summary.totalLiters.toFixed(2)} L`,
@@ -1033,7 +1192,7 @@ export function FuelManager() {
         key: 'receipt_count',
         title: 'Total Fuel Receipts',
         value: `${summary.entryCount} Receipts`,
-        subtitle: 'Logged across all bunks',
+        subtitle: `${paidCount} paid, ${pendingCount} pending`,
         icon: 'receipt',
         color: 'indigo',
         description: 'Total number of individual fuel fill slips',
@@ -1066,9 +1225,9 @@ export function FuelManager() {
         description: 'Vehicle with highest cumulative fuel expense',
       },
     ];
-  }, [fuelEntries]);
+  }, [filteredFuelEntries, fuelPayments]);
 
-  const defaultFuelKeys = ['total_fuel_expense', 'total_liters', 'avg_fuel_rate', 'this_month_fuel'];
+  const defaultFuelKeys = ['total_fuel_expense', 'paid_fuel', 'pending_fuel', 'total_liters'];
 
   if (isLoading) {
     return <LoadingSpinner label="Loading fuel entries..." fullScreen />;
@@ -1150,6 +1309,97 @@ export function FuelManager() {
         </div>
       </div>
 
+      {/* Fuel Filters Bar */}
+      <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-2xl p-3 sm:p-3.5 shadow-xs flex flex-wrap items-center gap-2">
+        <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-zinc-500 mr-1">
+          <Filter className="w-3.5 h-3.5" />
+          <span>Filters</span>
+        </div>
+
+        <select
+          value={vehicleFilter}
+          onChange={(e) => setVehicleFilter(e.target.value)}
+          className="px-2.5 py-1.5 bg-gray-50 dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg text-xs font-semibold text-gray-700 dark:text-zinc-200 outline-none cursor-pointer"
+        >
+          <option value="all">All Vehicles</option>
+          {vehicles.map((v) => (
+            <option key={v.id} value={v.registrationNumber}>
+              {v.registrationNumber}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={fuelTypeFilter}
+          onChange={(e) => setFuelTypeFilter(e.target.value)}
+          className="px-2.5 py-1.5 bg-gray-50 dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg text-xs font-semibold text-gray-700 dark:text-zinc-200 outline-none cursor-pointer"
+        >
+          <option value="all">All Fuel Types</option>
+          <option value="Diesel">Diesel</option>
+          <option value="Petrol">Petrol</option>
+        </select>
+
+        <select
+          value={bunkFilter}
+          onChange={(e) => setBunkFilter(e.target.value)}
+          className="px-2.5 py-1.5 bg-gray-50 dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg text-xs font-semibold text-gray-700 dark:text-zinc-200 outline-none cursor-pointer max-w-[170px]"
+        >
+          <option value="all">All Bunks</option>
+          {bunkList.map((b) => (
+            <option key={b} value={b}>
+              {b}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={paymentStatusFilter}
+          onChange={(e) => setPaymentStatusFilter(e.target.value as 'all' | 'paid' | 'pending')}
+          className="px-2.5 py-1.5 bg-gray-50 dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg text-xs font-semibold text-gray-700 dark:text-zinc-200 outline-none cursor-pointer"
+        >
+          <option value="all">All Payments</option>
+          <option value="paid">Paid / Settled</option>
+          <option value="pending">Pending</option>
+        </select>
+
+        <select
+          value={monthFilter}
+          onChange={(e) => setMonthFilter(e.target.value)}
+          className="px-2.5 py-1.5 bg-gray-50 dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg text-xs font-semibold text-gray-700 dark:text-zinc-200 outline-none cursor-pointer"
+        >
+          <option value="all">All Months</option>
+          <option value="15days">Last 15 Days</option>
+          {availableMonths.map((m) => (
+            <option key={m.value} value={m.value}>
+              {m.label}
+            </option>
+          ))}
+        </select>
+
+        {(vehicleFilter !== 'all' ||
+          fuelTypeFilter !== 'all' ||
+          bunkFilter !== 'all' ||
+          paymentStatusFilter !== 'all' ||
+          monthFilter !== 'all' ||
+          searchQuery.trim() !== '') && (
+          <button
+            type="button"
+            onClick={() => {
+              setVehicleFilter('all');
+              setFuelTypeFilter('all');
+              setBunkFilter('all');
+              setPaymentStatusFilter('all');
+              setMonthFilter('all');
+              setSearchQuery('');
+            }}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/70 border border-rose-200 dark:border-rose-900/60 transition-colors cursor-pointer"
+          >
+            <RotateCcw className="w-3 h-3" />
+            <span>Reset</span>
+          </button>
+        )}
+      </div>
+
       {/* Pure Database-Backed Dynamic KPI Dashboard Bar */}
       <KpiDashboardBar
         category="fuel"
@@ -1188,7 +1438,7 @@ export function FuelManager() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filteredVehicles.map((vehicle, index) => {
-            const vehicleEntries = fuelEntries
+            const vehicleEntries = filteredFuelEntries
               .filter((e) => e.vehicleNumber === vehicle.registrationNumber)
               .sort((a, b) => {
                 const diff = parseDateToTimestamp(b.date) - parseDateToTimestamp(a.date);
@@ -1478,7 +1728,47 @@ export function FuelManager() {
                                 {entry.liters.toFixed(2)} L
                               </td>
                               <td className="py-2 sm:py-2.5 px-2 sm:px-3 text-right font-mono font-bold text-gray-900 dark:text-zinc-100 whitespace-nowrap">
-                                Rs.{Math.round(entry.totalAmount).toLocaleString('en-IN')}
+                                <div>Rs.{Math.round(entry.totalAmount).toLocaleString('en-IN')}</div>
+                                {(() => {
+                                  const pay = fuelPayments[entry.id];
+                                  const isPaid = pay?.status === 'paid';
+                                  const paidAmt = isPaid
+                                    ? typeof pay.receivedAmount === 'number'
+                                      ? pay.receivedAmount
+                                      : entry.totalAmount
+                                    : null;
+                                  return (
+                                    <button
+                                      type="button"
+                                      onClick={(ev) => {
+                                        ev.stopPropagation();
+                                        openFuelPaymentModal(entry);
+                                      }}
+                                      title={isPaid ? 'Edit Paid Amount & Date' : 'Mark as Paid'}
+                                      className={`mt-0.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold cursor-pointer transition-colors ${
+                                        isPaid
+                                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900'
+                                          : 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-200 dark:border-amber-900/70'
+                                      }`}
+                                    >
+                                      {isPaid ? (
+                                        <>
+                                          <CheckCircle2 className="w-2.5 h-2.5" />
+                                          <span>
+                                            {pay.amountMode === 'different' && paidAmt !== null
+                                              ? `Paid Rs.${Math.round(paidAmt).toLocaleString('en-IN')}`
+                                              : 'Paid'}
+                                          </span>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Clock className="w-2.5 h-2.5" />
+                                          <span>Pending</span>
+                                        </>
+                                      )}
+                                    </button>
+                                  );
+                                })()}
                               </td>
                               <td className="py-1.5 sm:py-2 px-1 sm:px-2 text-center">
                                 <button
@@ -2194,6 +2484,38 @@ export function FuelManager() {
               onClick={() => {
                 const entry = activeEntryMenu.entry;
                 setActiveEntryMenu(null);
+                openFuelPaymentModal(entry);
+              }}
+              className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 transition-colors cursor-pointer font-medium"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
+              <span>
+                {fuelPayments[activeEntryMenu.entry.id]?.status === 'paid'
+                  ? 'Edit Paid Amount / Date'
+                  : 'Mark as Paid / Settled'}
+              </span>
+            </button>
+
+            {fuelPayments[activeEntryMenu.entry.id]?.status === 'paid' && (
+              <button
+                type="button"
+                onClick={() => {
+                  const entryId = activeEntryMenu.entry.id;
+                  setActiveEntryMenu(null);
+                  handleMarkFuelPending(entryId);
+                }}
+                className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-amber-50 dark:hover:bg-amber-950/40 text-amber-700 dark:text-amber-400 transition-colors cursor-pointer font-medium"
+              >
+                <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 flex-shrink-0" />
+                <span>Mark as Pending</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                const entry = activeEntryMenu.entry;
+                setActiveEntryMenu(null);
                 handleOpenEditModal(entry);
                 setHistoryVehicle(null);
               }}
@@ -2353,6 +2675,120 @@ export function FuelManager() {
           </div>
         </div>
       </div>
+      {/* =========================================================================
+          FUEL PAYMENT RECEIVED / SETTLED MODAL
+      ========================================================================= */}
+      {fuelPaymentTarget && (
+        <div className="fixed inset-0 !m-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-[85] p-4 animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-2xl max-w-md w-full shadow-2xl p-6 relative space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
+                  <CheckCircle2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-gray-900 dark:text-zinc-100">
+                    {fuelPayments[fuelPaymentTarget.id]?.status === 'paid'
+                      ? 'Edit Fuel Payment'
+                      : 'Mark Fuel Bill as Paid'}
+                  </h3>
+                  <p className="text-xs text-gray-500 dark:text-zinc-400 font-mono">
+                    {fuelPaymentTarget.vehicleNumber} - Bill #{fuelPaymentTarget.billNumber || fuelPaymentTarget.date}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFuelPaymentTarget(null)}
+                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-zinc-200 hover:bg-gray-100 dark:hover:bg-zinc-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3 rounded-xl bg-gray-50 dark:bg-zinc-800/70 border border-gray-200 dark:border-zinc-700/80 flex items-center justify-between">
+              <span className="text-xs font-semibold text-gray-500 dark:text-zinc-400">Billed Amount</span>
+              <span className="text-sm font-black font-mono text-gray-900 dark:text-zinc-100">
+                Rs. {Math.round(fuelPaymentTarget.totalAmount).toLocaleString('en-IN')}
+              </span>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-gray-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
+                Payment Date
+              </label>
+              <input
+                type="text"
+                value={fuelPaymentDate}
+                onChange={(e) => setFuelPaymentDate(e.target.value)}
+                placeholder="DD-MM-YYYY"
+                className="w-full px-3.5 py-2.5 bg-gray-50 dark:bg-zinc-800 border border-gray-300 dark:border-zinc-700 rounded-xl text-sm font-mono text-gray-900 dark:text-zinc-100 outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-gray-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
+                Amount Paid
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setFuelPaymentAmountMode('same')}
+                  className={`px-3 py-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                    fuelPaymentAmountMode === 'same'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-500 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-gray-50 dark:bg-zinc-800 border-gray-200 dark:border-zinc-700 text-gray-600 dark:text-zinc-300'
+                  }`}
+                >
+                  Same Amount
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFuelPaymentAmountMode('different')}
+                  className={`px-3 py-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                    fuelPaymentAmountMode === 'different'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-500 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-gray-50 dark:bg-zinc-800 border-gray-200 dark:border-zinc-700 text-gray-600 dark:text-zinc-300'
+                  }`}
+                >
+                  Different Amount
+                </button>
+              </div>
+              {fuelPaymentAmountMode === 'different' && (
+                <div className="mt-2.5">
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={fuelPaymentAmountInput}
+                    onChange={(e) => setFuelPaymentAmountInput(e.target.value)}
+                    placeholder="Enter actual amount paid (Rs)"
+                    className="w-full px-3.5 py-2.5 bg-gray-50 dark:bg-zinc-800 border border-gray-300 dark:border-zinc-700 rounded-xl text-sm font-mono font-bold text-gray-900 dark:text-zinc-100 outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setFuelPaymentTarget(null)}
+                className="px-4 py-2 text-xs font-semibold text-gray-600 dark:text-zinc-300 hover:bg-gray-100 dark:hover:bg-zinc-800 rounded-xl cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isSavingFuelPayment}
+                onClick={handleSaveFuelPayment}
+                className="px-4 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-xl shadow-xs cursor-pointer"
+              >
+                {isSavingFuelPayment ? 'Saving...' : 'Save Payment'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

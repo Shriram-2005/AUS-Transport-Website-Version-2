@@ -42,6 +42,8 @@ export interface BillData {
   rupeesInWordsText: string;
   status: 'paid' | 'unpaid';
   paymentReceivedDate?: string;
+  receivedAmount?: number;
+  receivedAmountMode?: 'same' | 'different';
   locked?: boolean;
   createdAt?: string;
   updatedAt?: string;

@@ -192,6 +192,8 @@ export interface BillData {
   rupeesInWordsText: string;
   status: 'paid' | 'unpaid';
   paymentReceivedDate?: string;
+  receivedAmount?: number;
+  receivedAmountMode?: 'same' | 'different';
   locked?: boolean;
   createdAt?: string;
   updatedAt?: string;
@@ -682,9 +684,11 @@ export function InvoiceManager() {
   const [tdsModalBill, setTdsModalBill] = useState<BillData | null>(null);
   const [tdsInput, setTdsInput] = useState('1');
 
-  // Payment received date modal state
+  // Payment received date & amount modal state
   const [paymentModalBill, setPaymentModalBill] = useState<BillData | null>(null);
   const [paymentDateInput, setPaymentDateInput] = useState('');
+  const [paymentAmountMode, setPaymentAmountMode] = useState<'same' | 'different'>('same');
+  const [paymentAmountInput, setPaymentAmountInput] = useState<string>('');
 
   // Dropdown menus
   const [activeMenuId, setActiveMenuId] = useState<string | number | null>(null);
@@ -1358,7 +1362,11 @@ export function InvoiceManager() {
       const recAmt = calculateBillReceivable(b);
       totalReceivable += recAmt;
       if (b.status === 'paid') {
-        received += recAmt;
+        const actualReceived =
+          b.receivedAmount !== undefined && !isNaN(Number(b.receivedAmount))
+            ? Number(b.receivedAmount)
+            : recAmt;
+        received += actualReceived;
         paidCount++;
       } else {
         pending += recAmt;
@@ -1565,7 +1573,9 @@ export function InvoiceManager() {
   const applyPaymentStatusUpdate = async (
     billId: string | number,
     newStatus: 'paid' | 'unpaid',
-    receivedDate: string
+    receivedDate: string,
+    receivedAmt?: number,
+    receivedMode?: 'same' | 'different'
   ) => {
     const nowIso = new Date().toISOString();
     const updatedBills = bills.map((b) => {
@@ -1575,6 +1585,8 @@ export function InvoiceManager() {
           ...b,
           status: newStatus,
           paymentReceivedDate: newStatus === 'paid' ? receivedDate : '',
+          receivedAmount: newStatus === 'paid' ? receivedAmt : undefined,
+          receivedAmountMode: newStatus === 'paid' ? receivedMode : undefined,
           locked: newLocked,
           updatedAt: nowIso,
         };
@@ -1598,6 +1610,8 @@ export function InvoiceManager() {
               ...target,
               status: target.status,
               paymentReceivedDate: target.paymentReceivedDate || '',
+              receivedAmount: target.receivedAmount,
+              receivedAmountMode: target.receivedAmountMode,
               locked: target.locked,
               updatedAt: nowIso,
             },
@@ -1610,20 +1624,34 @@ export function InvoiceManager() {
     }
   };
 
+  const openPaymentModal = (target: BillData, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    const expectedRec = calculateBillReceivable(target);
+    const hasCustomAmt =
+      target.receivedAmount !== undefined &&
+      !isNaN(Number(target.receivedAmount)) &&
+      (target.receivedAmountMode === 'different' ||
+        Math.round(Number(target.receivedAmount)) !== Math.round(expectedRec));
+    setPaymentModalBill(target);
+    setPaymentDateInput(target.paymentReceivedDate || formatTodayDDMMYYYY());
+    setPaymentAmountMode(hasCustomAmt ? 'different' : 'same');
+    setPaymentAmountInput(
+      String(target.receivedAmount !== undefined ? target.receivedAmount : expectedRec)
+    );
+    setActiveMenuId(null);
+  };
+
   const handleTogglePaymentStatus = async (billId: string | number, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     const target = bills.find((b) => b.id === billId || b.billNumber === billId);
     if (!target) return;
 
     if (target.status !== 'paid') {
-      // Ask user to enter the payment received date via date picker modal
-      setPaymentModalBill(target);
-      setPaymentDateInput(target.paymentReceivedDate || formatTodayDDMMYYYY());
-      setActiveMenuId(null);
+      openPaymentModal(target);
       return;
     }
 
-    // Already paid -> mark as Not Received and clear received date
+    // Already paid -> mark as Not Received and clear received date & amount
     await applyPaymentStatusUpdate(billId, 'unpaid', '');
     setActiveMenuId(null);
   };
@@ -1631,9 +1659,17 @@ export function InvoiceManager() {
   const handleConfirmPaymentReceived = async () => {
     if (!paymentModalBill) return;
     const chosenDate = paymentDateInput.trim() || formatTodayDDMMYYYY();
+    const expectedRec = calculateBillReceivable(paymentModalBill);
+    const parsedCustom = parseFloat(paymentAmountInput);
+    const finalAmt =
+      paymentAmountMode === 'same'
+        ? expectedRec
+        : isNaN(parsedCustom)
+        ? expectedRec
+        : parsedCustom;
     const targetId = paymentModalBill.id || paymentModalBill.billNumber;
     setPaymentModalBill(null);
-    await applyPaymentStatusUpdate(targetId, 'paid', chosenDate);
+    await applyPaymentStatusUpdate(targetId, 'paid', chosenDate, finalAmt, paymentAmountMode);
   };
 
   const handleToggleLock = async (billId: string | number) => {
@@ -5456,6 +5492,16 @@ export function InvoiceManager() {
                                 <CheckCircle2 className="w-3.5 h-3.5 text-green-600 dark:text-green-400" />
                                 <span>{bill.status === 'paid' ? 'Mark as Not Received' : 'Mark as Received'}</span>
                               </button>
+                              {bill.status === 'paid' && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => openPaymentModal(bill, e)}
+                                  className="context-menu-item text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+                                >
+                                  <Pencil className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                                  <span>Edit Received Amount</span>
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => handleToggleLock(bill.billNumber)}
@@ -5533,6 +5579,31 @@ export function InvoiceManager() {
                           <span className="bill-card-meta-value text-emerald-700 dark:text-emerald-400 font-semibold font-mono flex items-center gap-1">
                             <Calendar className="w-3 h-3" />
                             <span>{bill.paymentReceivedDate}</span>
+                          </span>
+                        </div>
+                      )}
+                      {bill.status === 'paid' && (
+                        <div className="bill-card-meta-row">
+                          <span className="bill-card-meta-label">Amount Received</span>
+                          <span className="bill-card-meta-value font-mono font-bold flex items-center gap-1.5">
+                            <span
+                              className={
+                                bill.receivedAmount !== undefined &&
+                                Math.round(Number(bill.receivedAmount)) !== Math.round(receivableAmount)
+                                  ? 'text-amber-600 dark:text-amber-400'
+                                  : 'text-emerald-700 dark:text-emerald-400'
+                              }
+                            >
+                              ₹ {(bill.receivedAmount !== undefined ? Number(bill.receivedAmount) : receivableAmount).toLocaleString('en-IN')}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => openPaymentModal(bill, e)}
+                              title="Edit Received Amount & Date"
+                              className="p-1 rounded-md text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-colors cursor-pointer"
+                            >
+                              <Pencil className="w-3 h-3" />
+                            </button>
                           </span>
                         </div>
                       )}
@@ -5665,6 +5736,21 @@ export function InvoiceManager() {
                             >
                               {paymentStatus}
                             </span>
+                            {bill.status === 'paid' && (
+                              <div className="flex items-center gap-1.5 text-[11px] font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                                <span>
+                                  ₹ {(bill.receivedAmount !== undefined ? Number(bill.receivedAmount) : calculateBillReceivable(bill)).toLocaleString('en-IN')}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => openPaymentModal(bill, e)}
+                                  title="Edit Received Amount"
+                                  className="p-0.5 rounded text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
+                                >
+                                  <Pencil className="w-3 h-3" />
+                                </button>
+                              </div>
+                            )}
                             {bill.status === 'paid' && bill.paymentReceivedDate && (
                               <span className="text-[11px] text-emerald-700 dark:text-emerald-400 font-mono font-medium flex items-center gap-1">
                                 <Calendar className="w-3 h-3" />
@@ -8146,8 +8232,64 @@ export function InvoiceManager() {
                   onChange={(val) => setPaymentDateInput(val)}
                   placeholder="DD-MM-YYYY"
                 />
-                <p className="text-[11px] text-gray-500 dark:text-zinc-400 mt-1.5">
-                  This bill will be marked as Received, locked automatically, and display this date.
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-700 dark:text-zinc-300 mb-1.5">
+                  Amount Received
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPaymentAmountMode('same');
+                      setPaymentAmountInput(String(calculateBillReceivable(paymentModalBill)));
+                    }}
+                    className={`px-3 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                      paymentAmountMode === 'same'
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                        : 'bg-gray-50 dark:bg-zinc-800/70 text-gray-700 dark:text-zinc-300 border-gray-200 dark:border-zinc-700 hover:bg-gray-100 dark:hover:bg-zinc-800'
+                    }`}
+                  >
+                    Same Amount (₹ {calculateBillReceivable(paymentModalBill).toLocaleString('en-IN')})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPaymentAmountMode('different')}
+                    className={`px-3 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                      paymentAmountMode === 'different'
+                        ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                        : 'bg-gray-50 dark:bg-zinc-800/70 text-gray-700 dark:text-zinc-300 border-gray-200 dark:border-zinc-700 hover:bg-gray-100 dark:hover:bg-zinc-800'
+                    }`}
+                  >
+                    Different Amount
+                  </button>
+                </div>
+
+                {paymentAmountMode === 'different' && (
+                  <div className="mt-2.5">
+                    <label className="block text-[11px] font-semibold text-gray-600 dark:text-zinc-400 mb-1">
+                      Enter Actual Amount Received (₹) *
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-bold text-gray-500">₹</span>
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        autoFocus
+                        value={paymentAmountInput}
+                        onWheel={(e) => e.currentTarget.blur()}
+                        onChange={(e) => setPaymentAmountInput(e.target.value)}
+                        placeholder={String(calculateBillReceivable(paymentModalBill))}
+                        className="w-full pl-8 pr-3.5 py-2.5 rounded-xl border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-sm font-mono font-bold text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <p className="text-[11px] text-gray-500 dark:text-zinc-400 mt-2">
+                  This bill will be marked as Received, locked automatically, and save this date and received amount.
                 </p>
               </div>
             </div>

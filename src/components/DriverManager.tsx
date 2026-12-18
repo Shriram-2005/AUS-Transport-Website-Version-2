@@ -23,7 +23,15 @@ import {
   ArrowUp,
   ArrowDown,
   Loader2,
+  CheckCircle2,
+  Clock,
+  Filter,
 } from 'lucide-react';
+import {
+  fetchPaymentMetaMap,
+  savePaymentMetaItem,
+  PaymentRecordMeta,
+} from '@/lib/paymentMeta';
 import {
   Driver,
   getStoredDrivers,
@@ -98,6 +106,24 @@ export function DriverManager() {
 
   // Driver Advance states
   const [driverAdvances, setDriverAdvances] = useState<DriverAdvance[]>([]);
+
+  // Driver salary payment tracking & filters
+  const [salaryPayments, setSalaryPayments] = useState<Record<string, PaymentRecordMeta>>({});
+  const [driverStatusFilter, setDriverStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [salaryStatusFilter, setSalaryStatusFilter] = useState<'all' | 'paid' | 'pending'>('all');
+  const [monthFilter, setMonthFilter] = useState<string>('all');
+
+  // Salary Payment Modal state
+  const [salaryPayTarget, setSalaryPayTarget] = useState<{
+    driver: Driver;
+    monthKey: string;
+    monthLabel: string;
+    netSalary: number;
+  } | null>(null);
+  const [salaryPayDate, setSalaryPayDate] = useState<string>('');
+  const [salaryPayAmountMode, setSalaryPayAmountMode] = useState<'same' | 'different'>('same');
+  const [salaryPayAmountInput, setSalaryPayAmountInput] = useState<string>('');
+  const [isSavingSalaryPay, setIsSavingSalaryPay] = useState(false);
   const [quickAdvanceDriver, setQuickAdvanceDriver] = useState<Driver | null>(null);
   const [advanceMonthKey, setAdvanceMonthKey] = useState<string>(getCurrentMonthKey);
   const [advanceAmount, setAdvanceAmount] = useState<string>('');
@@ -235,6 +261,12 @@ export function DriverManager() {
           }))
         );
       }
+
+      const salMeta = await fetchPaymentMetaMap(
+        '__driver_salary_payments__',
+        'aus_driver_salary_payments_meta_v1'
+      );
+      setSalaryPayments(salMeta);
     } catch (err) {
       console.error('Error refreshing drivers from Supabase:', err);
     } finally {
@@ -316,6 +348,130 @@ export function DriverManager() {
     setCardOrderVersion((v) => v + 1);
   };
 
+  const availableDriverMonths = useMemo(() => {
+    const map = new Map<string, string>();
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const addDateStr = (ds?: string) => {
+      const parts = (ds || '').split('-');
+      if (parts.length !== 3) return;
+      const m = parseInt(parts[1], 10);
+      const y = parseInt(parts[2], 10);
+      if (Number.isNaN(m) || Number.isNaN(y) || m < 1 || m > 12) return;
+      const key = `${y}-${String(m).padStart(2, '0')}`;
+      if (!map.has(key)) map.set(key, `${monthNames[m - 1]} ${y}`);
+    };
+    bills.forEach((b) => {
+      addDateStr(b.date);
+      (b.trips || []).forEach((t) => addDateStr(t.date));
+    });
+    driverAdvances.forEach((a) => {
+      if (a.monthKey && !map.has(a.monthKey)) {
+        const [y, m] = a.monthKey.split('-');
+        const mi = parseInt(m, 10);
+        if (!Number.isNaN(mi) && mi >= 1 && mi <= 12) {
+          map.set(a.monthKey, `${monthNames[mi - 1]} ${y}`);
+        }
+      }
+    });
+    return Array.from(map.entries())
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([value, label]) => ({ value, label }));
+  }, [bills, driverAdvances]);
+
+  const effectiveBills = useMemo(() => {
+    if (monthFilter !== '15days') return bills;
+    const now = new Date();
+    const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
+    const fifteenDaysAgo = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 14, 0, 0, 0, 0).getTime();
+    const parseD = (s?: string) => {
+      const p = (s || '').split('-');
+      if (p.length !== 3) return 0;
+      const d = parseInt(p[0], 10);
+      const m = parseInt(p[1], 10) - 1;
+      const y = parseInt(p[2], 10);
+      return new Date(y, m, d).getTime();
+    };
+    return bills
+      .map((b) => {
+        const matchingTrips = (b.trips || []).filter((t) => {
+          const ts = parseD(t.date || b.date);
+          return ts >= fifteenDaysAgo && ts <= todayEnd;
+        });
+        if (matchingTrips.length > 0) return { ...b, trips: matchingTrips };
+        const bTs = parseD(b.date);
+        if (bTs >= fifteenDaysAgo && bTs <= todayEnd) return b;
+        return null;
+      })
+      .filter((b): b is BillData => b !== null);
+  }, [bills, monthFilter]);
+
+  const openSalaryPaymentModal = useCallback(
+    (driver: Driver, monthKey: string, monthLabel: string, netSalary: number) => {
+      const key = `${driver.id}::${monthKey}`;
+      const existing = salaryPayments[key];
+      const now = new Date();
+      const todayStr = `${String(now.getDate()).padStart(2, '0')}-${String(now.getMonth() + 1).padStart(2, '0')}-${now.getFullYear()}`;
+      setSalaryPayTarget({ driver, monthKey, monthLabel, netSalary });
+      setSalaryPayDate(existing?.paymentDate || todayStr);
+      const mode = existing?.amountMode === 'different' ? 'different' : 'same';
+      setSalaryPayAmountMode(mode);
+      setSalaryPayAmountInput(
+        mode === 'different' && typeof existing?.receivedAmount === 'number'
+          ? String(existing.receivedAmount)
+          : String(Math.round(Math.max(0, netSalary)))
+      );
+    },
+    [salaryPayments]
+  );
+
+  const handleSaveSalaryPayment = useCallback(async () => {
+    if (!salaryPayTarget) return;
+    const { driver, monthKey, netSalary } = salaryPayTarget;
+    const key = `${driver.id}::${monthKey}`;
+    const isDiff = salaryPayAmountMode === 'different';
+    const parsed = parseFloat(salaryPayAmountInput);
+    const finalAmt = isDiff ? (Number.isFinite(parsed) && parsed >= 0 ? parsed : 0) : Math.max(0, netSalary);
+    const meta: PaymentRecordMeta = {
+      status: 'paid',
+      paymentDate: salaryPayDate.trim(),
+      receivedAmount: finalAmt,
+      amountMode: isDiff ? 'different' : 'same',
+      updatedAt: new Date().toISOString(),
+    };
+    const nextMap = { ...salaryPayments, [key]: meta };
+    setIsSavingSalaryPay(true);
+    setSalaryPayments(nextMap);
+    try {
+      await savePaymentMetaItem(
+        '__driver_salary_payments__',
+        key,
+        meta,
+        nextMap,
+        'aus_driver_salary_payments_meta_v1'
+      );
+      setSalaryPayTarget(null);
+    } finally {
+      setIsSavingSalaryPay(false);
+    }
+  }, [salaryPayTarget, salaryPayAmountMode, salaryPayAmountInput, salaryPayDate, salaryPayments]);
+
+  const handleMarkSalaryPending = useCallback(
+    async (driverId: string, monthKey: string) => {
+      const key = `${driverId}::${monthKey}`;
+      const nextMap = { ...salaryPayments };
+      delete nextMap[key];
+      setSalaryPayments(nextMap);
+      await savePaymentMetaItem(
+        '__driver_salary_payments__',
+        key,
+        null,
+        nextMap,
+        'aus_driver_salary_payments_meta_v1'
+      );
+    },
+    [salaryPayments]
+  );
+
   // Pure Database KPI Cards for Drivers
   const driverCards = useMemo<KpiCardDefinition[]>(() => {
     let totalKm = 0;
@@ -324,6 +480,11 @@ export function DriverManager() {
     let totalRateSum = 0;
     let thisMonthSalary = 0;
     let thisMonthTrips = 0;
+    let paidSalaryTotal = 0;
+    let paidMonthsCount = 0;
+    let pendingSalaryTotal = 0;
+    let pendingMonthsCount = 0;
+    let totalAdvancesPaid = 0;
 
     let topDriverName = '';
     let topDriverPay = 0;
@@ -332,15 +493,61 @@ export function DriverManager() {
 
     const now = new Date();
     const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const specificMonth = monthFilter !== 'all' && monthFilter !== '15days' ? monthFilter : null;
 
     drivers.forEach((d) => {
+      if (driverStatusFilter === 'active' && d.status === 'inactive') return;
+      if (driverStatusFilter === 'inactive' && d.status !== 'inactive') return;
       totalRateSum += Number(d.ratePerKm || 0);
-      const monthlyStats = calculateDriverMonthlyStats(d, bills);
-      const s = calculateDriverTotalStats(d, bills);
+      const monthlyStats = calculateDriverMonthlyStats(d, effectiveBills).filter((m) =>
+        specificMonth ? m.monthKey === specificMonth : true
+      );
+      const s = specificMonth
+        ? monthlyStats.reduce(
+            (acc, m) => ({
+              totalKm: acc.totalKm + m.totalKm,
+              totalSalary: acc.totalSalary + m.totalSalary,
+              tripCount: acc.tripCount + m.tripCount,
+            }),
+            { totalKm: 0, totalSalary: 0, tripCount: 0 }
+          )
+        : calculateDriverTotalStats(d, effectiveBills);
 
       totalKm += s.totalKm;
       totalSalary += s.totalSalary;
       totalTrips += s.tripCount;
+
+      const driverNameLower = d.name.trim().toLowerCase();
+      const drvAdvs = driverAdvances.filter(
+        (a) =>
+          ((a.driverId && a.driverId === d.id) || a.driverName.trim().toLowerCase() === driverNameLower) &&
+          (specificMonth ? a.monthKey === specificMonth : true)
+      );
+      const drvAdvSum = drvAdvs.reduce((sum, a) => sum + (Number(a.amount) || 0), 0);
+      totalAdvancesPaid += drvAdvSum;
+
+      // Collect all months (trip months + advance months) to compute Paid vs Pending net salary
+      const monthKeys = new Set<string>([
+        ...monthlyStats.map((m) => m.monthKey),
+        ...drvAdvs.map((a) => a.monthKey).filter(Boolean),
+      ]);
+
+      monthKeys.forEach((mk) => {
+        const mStat = monthlyStats.find((m) => m.monthKey === mk);
+        const gross = Math.round(mStat?.totalSalary || 0);
+        const mAdv = drvAdvs
+          .filter((a) => a.monthKey === mk)
+          .reduce((sum, a) => sum + (Number(a.amount) || 0), 0);
+        const net = Math.max(0, gross - Math.round(mAdv));
+        const pay = salaryPayments[`${d.id}::${mk}`];
+        if (pay?.status === 'paid') {
+          paidSalaryTotal += typeof pay.receivedAmount === 'number' ? pay.receivedAmount : net;
+          paidMonthsCount += 1;
+        } else if (net > 0) {
+          pendingSalaryTotal += net;
+          pendingMonthsCount += 1;
+        }
+      });
 
       if (s.totalSalary > topDriverPay) {
         topDriverPay = s.totalSalary;
@@ -363,6 +570,42 @@ export function DriverManager() {
 
     return [
       {
+        key: 'total_salary',
+        title: 'Total Driver Pay',
+        value: `₹ ${Math.round(totalSalary).toLocaleString('en-IN')}`,
+        subtitle: `Across ${totalTrips.toLocaleString('en-IN')} trips`,
+        icon: 'wallet',
+        color: 'indigo',
+        description: 'Combined driver trip earnings from invoices',
+      },
+      {
+        key: 'paid_salary',
+        title: 'Salary Paid',
+        value: `₹ ${Math.round(paidSalaryTotal).toLocaleString('en-IN')}`,
+        subtitle: `${paidMonthsCount} ${paidMonthsCount === 1 ? 'month' : 'months'} settled`,
+        icon: 'check',
+        color: 'emerald',
+        description: 'Driver monthly net salaries marked as paid',
+      },
+      {
+        key: 'pending_salary',
+        title: 'Pending Salary',
+        value: `₹ ${Math.round(pendingSalaryTotal).toLocaleString('en-IN')}`,
+        subtitle: `${pendingMonthsCount} ${pendingMonthsCount === 1 ? 'month' : 'months'} unpaid`,
+        icon: 'clock',
+        color: 'rose',
+        description: 'Remaining net salaries to be settled',
+      },
+      {
+        key: 'total_advances',
+        title: 'Advances Paid',
+        value: `₹ ${Math.round(totalAdvancesPaid).toLocaleString('en-IN')}`,
+        subtitle: 'Deducted from gross trip pay',
+        icon: 'wallet',
+        color: 'amber',
+        description: 'Total driver salary advances recorded',
+      },
+      {
         key: 'total_drivers',
         title: 'Total Drivers',
         value: `${drivers.length} ${drivers.length === 1 ? 'Driver' : 'Drivers'}`,
@@ -370,15 +613,6 @@ export function DriverManager() {
         icon: 'users',
         color: 'emerald',
         description: 'Total registered drivers and active count',
-      },
-      {
-        key: 'total_salary',
-        title: 'Total Driver Pay',
-        value: `₹ ${Math.round(totalSalary).toLocaleString('en-IN')}`,
-        subtitle: 'Cumulative trip salaries earned',
-        icon: 'wallet',
-        color: 'indigo',
-        description: 'Combined driver trip earnings from all invoices',
       },
       {
         key: 'total_km',
@@ -435,16 +669,38 @@ export function DriverManager() {
         description: 'Driver with highest distance logged',
       },
     ];
-  }, [drivers, bills]);
+  }, [drivers, effectiveBills, driverAdvances, salaryPayments, driverStatusFilter, monthFilter]);
 
-  const defaultDriverKeys = ['total_drivers', 'total_salary', 'total_km', 'avg_rate'];
+  const defaultDriverKeys = ['total_salary', 'paid_salary', 'pending_salary', 'total_advances'];
 
-  // Filtered drivers by search query and user-defined card order
+  // Filtered drivers by search query, status filters, and user-defined card order
   const filteredDrivers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const list = !q ? drivers : drivers.filter((d) => d.name.toLowerCase().includes(q));
+    const specificMonth = monthFilter !== 'all' && monthFilter !== '15days' ? monthFilter : null;
+
+    const list = drivers.filter((d) => {
+      if (q && !d.name.toLowerCase().includes(q)) return false;
+      if (driverStatusFilter === 'active' && d.status === 'inactive') return false;
+      if (driverStatusFilter === 'inactive' && d.status !== 'inactive') return false;
+
+      if (salaryStatusFilter !== 'all') {
+        const mStats = calculateDriverMonthlyStats(d, effectiveBills).filter((m) =>
+          specificMonth ? m.monthKey === specificMonth : true
+        );
+        const hasPaid = mStats.some((m) => salaryPayments[`${d.id}::${m.monthKey}`]?.status === 'paid');
+        const hasPending = mStats.some((m) => {
+          const pay = salaryPayments[`${d.id}::${m.monthKey}`];
+          return pay?.status !== 'paid' && m.totalSalary > 0;
+        });
+        if (salaryStatusFilter === 'paid' && !hasPaid) return false;
+        if (salaryStatusFilter === 'pending' && !hasPending) return false;
+      }
+
+      return true;
+    });
+
     return applyCardOrder(list, (d) => d.id, 'drivers');
-  }, [drivers, searchQuery, cardOrderVersion]);
+  }, [drivers, searchQuery, driverStatusFilter, salaryStatusFilter, monthFilter, effectiveBills, salaryPayments, cardOrderVersion]);
 
   // Open Add Driver Modal
   const handleOpenAddModal = () => {
@@ -763,6 +1019,67 @@ export function DriverManager() {
         </div>
       </div>
 
+      {/* Driver Filters Bar */}
+      <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-2xl p-3 sm:p-3.5 shadow-xs flex flex-wrap items-center gap-2">
+        <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-zinc-500 mr-1">
+          <Filter className="w-3.5 h-3.5" />
+          <span>Filters</span>
+        </div>
+
+        <select
+          value={driverStatusFilter}
+          onChange={(e) => setDriverStatusFilter(e.target.value as 'all' | 'active' | 'inactive')}
+          className="px-2.5 py-1.5 bg-gray-50 dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg text-xs font-semibold text-gray-700 dark:text-zinc-200 outline-none cursor-pointer"
+        >
+          <option value="all">All Drivers</option>
+          <option value="active">Active Only</option>
+          <option value="inactive">Inactive Only</option>
+        </select>
+
+        <select
+          value={salaryStatusFilter}
+          onChange={(e) => setSalaryStatusFilter(e.target.value as 'all' | 'paid' | 'pending')}
+          className="px-2.5 py-1.5 bg-gray-50 dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg text-xs font-semibold text-gray-700 dark:text-zinc-200 outline-none cursor-pointer"
+        >
+          <option value="all">All Salary Status</option>
+          <option value="paid">Salary Paid</option>
+          <option value="pending">Salary Pending</option>
+        </select>
+
+        <select
+          value={monthFilter}
+          onChange={(e) => setMonthFilter(e.target.value)}
+          className="px-2.5 py-1.5 bg-gray-50 dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg text-xs font-semibold text-gray-700 dark:text-zinc-200 outline-none cursor-pointer"
+        >
+          <option value="all">All Months</option>
+          <option value="15days">Last 15 Days</option>
+          {availableDriverMonths.map((m) => (
+            <option key={m.value} value={m.value}>
+              {m.label}
+            </option>
+          ))}
+        </select>
+
+        {(driverStatusFilter !== 'all' ||
+          salaryStatusFilter !== 'all' ||
+          monthFilter !== 'all' ||
+          searchQuery.trim() !== '') && (
+          <button
+            type="button"
+            onClick={() => {
+              setDriverStatusFilter('all');
+              setSalaryStatusFilter('all');
+              setMonthFilter('all');
+              setSearchQuery('');
+            }}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/70 border border-rose-200 dark:border-rose-900/60 transition-colors cursor-pointer"
+          >
+            <RotateCcw className="w-3 h-3" />
+            <span>Reset</span>
+          </button>
+        )}
+      </div>
+
       {/* Pure Database-Backed Dynamic KPI Dashboard Bar */}
       <KpiDashboardBar
         category="drivers"
@@ -977,6 +1294,24 @@ export function DriverManager() {
                             <span>Advance Paid (₹)</span>
                           </button>
 
+                          {/* Mark Salary Paid / Received Option */}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveMenuId(null);
+                              const latestStat = monthlyStats[0];
+                              const mk = latestStat?.monthKey || getCurrentMonthKey();
+                              const ml = latestStat?.monthLabel || formatMonthLabelFromKey(mk);
+                              const adv = getDriverMonthAdvances(driver, mk).reduce((s, a) => s + (Number(a.amount) || 0), 0);
+                              const net = Math.round(latestStat?.totalSalary || 0) - Math.round(adv);
+                              openSalaryPaymentModal(driver, mk, ml, net);
+                            }}
+                            className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 rounded-lg transition-colors cursor-pointer text-left"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Mark Salary Paid / Edit</span>
+                          </button>
+
                           {/* Reorder Card Position */}
                           <div className="pt-1 mt-1 border-t border-gray-100 dark:border-zinc-800">
                             <button
@@ -1057,6 +1392,7 @@ export function DriverManager() {
                             .filter((mk) => mk && !monthlyStats.some((s) => s.monthKey === mk))
                         )
                       );
+                      const specificMonth = monthFilter !== 'all' && monthFilter !== '15days' ? monthFilter : null;
                       const mergedStats = [
                         ...monthlyStats,
                         ...advanceOnlyMonthKeys.map((mk) => ({
@@ -1066,7 +1402,9 @@ export function DriverManager() {
                           totalSalary: 0,
                           tripCount: 0,
                         })),
-                      ].sort((a, b) => b.monthKey.localeCompare(a.monthKey));
+                      ]
+                        .filter((s) => (specificMonth ? s.monthKey === specificMonth : true))
+                        .sort((a, b) => b.monthKey.localeCompare(a.monthKey));
 
                       return (
                         <table className="w-full text-[clamp(0.65rem,1vw,0.75rem)]">
@@ -1120,7 +1458,47 @@ export function DriverManager() {
                                           : 'text-emerald-700 dark:text-emerald-400'
                                       }`}
                                     >
-                                      {netSalary < 0 ? '-' : ''}₹{Math.abs(netSalary).toLocaleString('en-IN')}
+                                      <div>{netSalary < 0 ? '-' : ''}₹{Math.abs(netSalary).toLocaleString('en-IN')}</div>
+                                      {(() => {
+                                        const pKey = `${driver.id}::${stat.monthKey}`;
+                                        const pay = salaryPayments[pKey];
+                                        const isPaid = pay?.status === 'paid';
+                                        const paidAmt = isPaid
+                                          ? typeof pay.receivedAmount === 'number'
+                                            ? pay.receivedAmount
+                                            : Math.max(0, netSalary)
+                                          : null;
+                                        return (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              openSalaryPaymentModal(driver, stat.monthKey, stat.monthLabel, netSalary)
+                                            }
+                                            title={isPaid ? 'Edit Paid Salary / Date' : 'Mark Salary Paid'}
+                                            className={`mt-0.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold cursor-pointer transition-colors ${
+                                              isPaid
+                                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900'
+                                                : 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-200 dark:border-amber-900/70'
+                                            }`}
+                                          >
+                                            {isPaid ? (
+                                              <>
+                                                <CheckCircle2 className="w-2.5 h-2.5" />
+                                                <span>
+                                                  {pay.amountMode === 'different' && paidAmt !== null
+                                                    ? `Paid ₹${Math.round(paidAmt).toLocaleString('en-IN')}`
+                                                    : 'Paid'}
+                                                </span>
+                                              </>
+                                            ) : (
+                                              <>
+                                                <Clock className="w-2.5 h-2.5" />
+                                                <span>Pending</span>
+                                              </>
+                                            )}
+                                          </button>
+                                        );
+                                      })()}
                                     </td>
                                   </tr>
                                 );
@@ -1573,6 +1951,136 @@ export function DriverManager() {
               >
                 Delete
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* =========================================================================
+          DRIVER SALARY PAYMENT MODAL
+      ========================================================================= */}
+      {salaryPayTarget && (
+        <div className="fixed inset-0 !m-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-[85] p-4 animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-2xl max-w-md w-full shadow-2xl p-6 relative space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
+                  <CheckCircle2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-gray-900 dark:text-zinc-100">
+                    {salaryPayments[`${salaryPayTarget.driver.id}::${salaryPayTarget.monthKey}`]?.status === 'paid'
+                      ? 'Edit Salary Payment'
+                      : 'Mark Salary as Paid'}
+                  </h3>
+                  <p className="text-xs text-gray-500 dark:text-zinc-400 font-mono">
+                    {salaryPayTarget.driver.name} - {salaryPayTarget.monthLabel}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSalaryPayTarget(null)}
+                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-zinc-200 hover:bg-gray-100 dark:hover:bg-zinc-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3 rounded-xl bg-gray-50 dark:bg-zinc-800/70 border border-gray-200 dark:border-zinc-700/80 flex items-center justify-between">
+              <span className="text-xs font-semibold text-gray-500 dark:text-zinc-400">Net Payable Salary</span>
+              <span className="text-sm font-black font-mono text-gray-900 dark:text-zinc-100">
+                ₹ {Math.round(Math.max(0, salaryPayTarget.netSalary)).toLocaleString('en-IN')}
+              </span>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-gray-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
+                Payment Date
+              </label>
+              <input
+                type="text"
+                value={salaryPayDate}
+                onChange={(e) => setSalaryPayDate(e.target.value)}
+                placeholder="DD-MM-YYYY"
+                className="w-full px-3.5 py-2.5 bg-gray-50 dark:bg-zinc-800 border border-gray-300 dark:border-zinc-700 rounded-xl text-sm font-mono text-gray-900 dark:text-zinc-100 outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-gray-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
+                Amount Paid
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSalaryPayAmountMode('same')}
+                  className={`px-3 py-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                    salaryPayAmountMode === 'same'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-500 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-gray-50 dark:bg-zinc-800 border-gray-200 dark:border-zinc-700 text-gray-600 dark:text-zinc-300'
+                  }`}
+                >
+                  Same Amount
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSalaryPayAmountMode('different')}
+                  className={`px-3 py-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                    salaryPayAmountMode === 'different'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-500 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-gray-50 dark:bg-zinc-800 border-gray-200 dark:border-zinc-700 text-gray-600 dark:text-zinc-300'
+                  }`}
+                >
+                  Different Amount
+                </button>
+              </div>
+              {salaryPayAmountMode === 'different' && (
+                <div className="mt-2.5">
+                  <input
+                    type="number"
+                    step="1"
+                    min="0"
+                    value={salaryPayAmountInput}
+                    onChange={(e) => setSalaryPayAmountInput(e.target.value)}
+                    placeholder="Enter actual salary paid (₹)"
+                    className="w-full px-3.5 py-2.5 bg-gray-50 dark:bg-zinc-800 border border-gray-300 dark:border-zinc-700 rounded-xl text-sm font-mono font-bold text-gray-900 dark:text-zinc-100 outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-2">
+              {salaryPayments[`${salaryPayTarget.driver.id}::${salaryPayTarget.monthKey}`]?.status === 'paid' ? (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await handleMarkSalaryPending(salaryPayTarget.driver.id, salaryPayTarget.monthKey);
+                    setSalaryPayTarget(null);
+                  }}
+                  className="px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 rounded-xl cursor-pointer"
+                >
+                  Mark Pending
+                </button>
+              ) : (
+                <div />
+              )}
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSalaryPayTarget(null)}
+                  className="px-4 py-2 text-xs font-semibold text-gray-600 dark:text-zinc-300 hover:bg-gray-100 dark:hover:bg-zinc-800 rounded-xl cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={isSavingSalaryPay}
+                  onClick={handleSaveSalaryPayment}
+                  className="px-4 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-xl shadow-xs cursor-pointer"
+                >
+                  {isSavingSalaryPay ? 'Saving...' : 'Save Payment'}
+                </button>
+              </div>
             </div>
           </div>
         </div>
