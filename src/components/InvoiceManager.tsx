@@ -351,10 +351,27 @@ export function InvoiceManager() {
         20.27;
       setGlobalRateInput(String(baseRate));
       notifySaveStatus('saved');
+      const s1Done =
+        Boolean(billToOpen.billNumber) &&
+        Boolean((billToOpen.date || '').trim()) &&
+        Boolean((billToOpen.vehicleNumber || '').trim());
+      const s2Done = (billToOpen.trips || [])
+        .slice(0, billToOpen.visibleTrips || 1)
+        .some((t) => t.enabled !== false && (Number(t.closingKm) > Number(t.startingKm) || Boolean((t.route || '').trim())));
+      if (s1Done && s2Done) {
+        setIsSection1Open(false);
+        setIsSection2Open(false);
+        setIsSection3Open(false);
+      } else {
+        setIsSection1Open(true);
+        setIsSection2Open(false);
+        setIsSection3Open(false);
+      }
+    } else {
+      setIsSection1Open(true);
+      setIsSection2Open(false);
+      setIsSection3Open(false);
     }
-    setIsSection1Open(false);
-    setIsSection2Open(false);
-    setIsSection3Open(false);
     setView('editor');
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
@@ -5910,29 +5927,49 @@ export function InvoiceManager() {
             {/* LEFT FORM PANEL: Render on Desktop OR when Data Entry tab is active on mobile/tablet */}
             {(isDesktop || mobileEditorTab === 'form') && (
               <div
-                className="form-panel no-print"
+                className="form-panel no-print min-w-0"
                 style={{
                   width: isDesktop ? `${leftPanelWidth}%` : '100%',
                   flex: isDesktop ? `0 0 ${leftPanelWidth}%` : 'none',
                   maxWidth: isDesktop ? `${leftPanelWidth}%` : '100%',
                 }}
               >
+              {(() => {
+                const isSection1Complete =
+                  Boolean(currentBill.billNumber) &&
+                  Boolean((currentBill.date || '').trim()) &&
+                  Boolean((currentBill.vehicleNumber || '').trim());
+                const isSection2Complete = currentBill.trips
+                  .slice(0, currentBill.visibleTrips)
+                  .some(
+                    (t) =>
+                      t.enabled !== false &&
+                      (Number(t.closingKm) > Number(t.startingKm) || Boolean((t.route || '').trim()))
+                  );
+                const canOpenSection2 = isSection1Complete;
+                const canOpenSection3 = isSection1Complete && isSection2Complete;
+                return (
+                  <div className="space-y-4 min-w-0">
               {/* =========================================================================
                   SECTION 1: NON-TRIP RELATED CONTENTS (Bill Logistics & Parties)
               ========================================================================= */}
-              <div className="form-section border-b-2 border-gray-200 dark:border-zinc-800 pb-4 mb-4">
+              <div className="form-section border-b-2 border-gray-200 dark:border-zinc-800 pb-4 mb-0 min-w-0">
                 {/* Section 1 Collapsible Header */}
                 <button
                   type="button"
                   onClick={() => setIsSection1Open((prev) => !prev)}
-                  className="w-full flex items-center justify-between gap-2 text-left cursor-pointer group py-1"
+                  className="w-full flex flex-wrap items-center justify-between gap-2 text-left cursor-pointer group py-1"
                 >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-6 h-6 rounded-md bg-black text-white dark:bg-white dark:text-black flex items-center justify-center font-bold text-xs shrink-0">
-                      1
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <div className={`w-6 h-6 rounded-md flex items-center justify-center font-bold text-xs shrink-0 ${
+                      isSection1Complete
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-black text-white dark:bg-white dark:text-black'
+                    }`}>
+                      {isSection1Complete ? <Check className="w-3.5 h-3.5" /> : '1'}
                     </div>
                     <div className="min-w-0">
-                      <h3 className="text-sm font-bold text-gray-900 dark:text-white m-0">
+                      <h3 className="text-[clamp(0.8rem,1.2vw,0.9rem)] font-bold text-gray-900 dark:text-white m-0 truncate">
                         Section 1: Non-Trip Related Contents
                       </h3>
                       <p className="text-[11px] text-gray-500 dark:text-zinc-400 m-0 truncate">
@@ -6407,6 +6444,27 @@ export function InvoiceManager() {
                     )}
                   </div>
                 </div>
+
+                {/* Progressive Next Step Button */}
+                <div className="mt-4 pt-3 border-t border-gray-100 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] text-gray-500 dark:text-zinc-400">
+                    {isSection1Complete
+                      ? 'Section 1 complete. You can proceed to Section 2.'
+                      : 'Fill Bill No, Date, and Vehicle No to unlock Section 2.'}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={!isSection1Complete}
+                    onClick={() => {
+                      setIsSection1Open(false);
+                      setIsSection2Open(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
+                  >
+                    <span>Continue to Section 2</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
                   </div>
                 )}
               </div>
@@ -6414,39 +6472,48 @@ export function InvoiceManager() {
               {/* =========================================================================
                   SECTION 2: TRIP RELATED CONTENTS (Trips, DC, KMs, Toll, Charges)
               ========================================================================= */}
-              <div className="form-section border-b-2 border-gray-200 dark:border-zinc-800 pb-4 mb-4">
+              <div className="form-section border-b-2 border-gray-200 dark:border-zinc-800 pb-4 mb-0 min-w-0">
                 {/* Section 2 Collapsible Header */}
                 <button
                   type="button"
-                  onClick={() => setIsSection2Open((prev) => !prev)}
-                  className="w-full flex items-center justify-between gap-2 text-left cursor-pointer group py-1"
+                  disabled={!canOpenSection2}
+                  onClick={() => canOpenSection2 && setIsSection2Open((prev) => !prev)}
+                  className={`w-full flex flex-wrap items-center justify-between gap-2 text-left py-1 ${
+                    canOpenSection2 ? 'cursor-pointer group' : 'cursor-not-allowed opacity-60'
+                  }`}
                 >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-6 h-6 rounded-md bg-black text-white dark:bg-white dark:text-black flex items-center justify-center font-bold text-xs shrink-0">
-                      2
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <div className={`w-6 h-6 rounded-md flex items-center justify-center font-bold text-xs shrink-0 ${
+                      isSection2Complete
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-black text-white dark:bg-white dark:text-black'
+                    }`}>
+                      {isSection2Complete ? <Check className="w-3.5 h-3.5" /> : '2'}
                     </div>
                     <div className="min-w-0">
-                      <h3 className="text-sm font-bold text-gray-900 dark:text-white m-0">
+                      <h3 className="text-[clamp(0.8rem,1.2vw,0.9rem)] font-bold text-gray-900 dark:text-white m-0 truncate">
                         Section 2: Trip Related Contents
                       </h3>
                       <p className="text-[11px] text-gray-500 dark:text-zinc-400 m-0 truncate">
-                        Global rate, trip records, route log, distance calculation, and toll
+                        {canOpenSection2
+                          ? 'Global rate, trip records, route log, distance calculation, and toll'
+                          : 'Complete Section 1 first to enter trip details'}
                       </p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-blue-100 text-blue-700 dark:bg-blue-900/60 dark:text-blue-300">
-                      Trips ({currentBill.visibleTrips}/6)
+                      {canOpenSection2 ? `Trips (${currentBill.visibleTrips}/6)` : 'Locked'}
                     </span>
                     <ChevronDown
                       className={`w-4 h-4 text-gray-500 dark:text-zinc-400 transition-transform duration-200 ${
-                        isSection2Open ? 'rotate-180 text-blue-600 dark:text-blue-400' : ''
+                        isSection2Open && canOpenSection2 ? 'rotate-180 text-blue-600 dark:text-blue-400' : ''
                       }`}
                     />
                   </div>
                 </button>
 
-                {isSection2Open && (
+                {isSection2Open && canOpenSection2 && (
                   <div className="mt-4 animate-in fade-in duration-150">
                     {/* Global Bill Rate Control */}
                     <div className="p-3 rounded-xl bg-blue-50/50 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-900/50 mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -7002,8 +7069,8 @@ export function InvoiceManager() {
                     </div>
                   </div>
 
-                  {/* Running KM, Rate, and Amount in 3-Column Responsive Grid */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {/* Running KM, Rate, and Amount in Dynamic Responsive Grid */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 min-w-0">
                     <div className="form-group mb-0">
                       <div className="flex items-center justify-between mb-1.5">
                         <label className="text-xs font-semibold text-gray-700 dark:text-zinc-300">
@@ -7181,6 +7248,27 @@ export function InvoiceManager() {
                     </div>
                   </div>
                 </div>
+
+                {/* Progressive Next Step Button */}
+                <div className="mt-4 pt-3 border-t border-gray-100 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] text-gray-500 dark:text-zinc-400">
+                    {isSection2Complete
+                      ? 'Section 2 complete. Continue to Section 3 for charges & summary.'
+                      : 'Enter trip route or KM reading to unlock Section 3.'}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={!isSection2Complete}
+                    onClick={() => {
+                      setIsSection2Open(false);
+                      setIsSection3Open(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
+                  >
+                    <span>Continue to Section 3</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
                   </div>
                 )}
               </div>
@@ -7188,38 +7276,47 @@ export function InvoiceManager() {
               {/* =========================================================================
                   SECTION 3: ADDITIONAL CHARGES, DIESEL RATE & RUPEES IN WORDS
               ========================================================================= */}
-              <div className="form-section">
+              <div className="form-section min-w-0">
                 <button
                   type="button"
-                  onClick={() => setIsSection3Open((prev) => !prev)}
-                  className="w-full flex items-center justify-between gap-2 text-left cursor-pointer group py-1"
+                  disabled={!canOpenSection3}
+                  onClick={() => canOpenSection3 && setIsSection3Open((prev) => !prev)}
+                  className={`w-full flex flex-wrap items-center justify-between gap-2 text-left py-1 ${
+                    canOpenSection3 ? 'cursor-pointer group' : 'cursor-not-allowed opacity-60'
+                  }`}
                 >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-6 h-6 rounded-md bg-black text-white dark:bg-white dark:text-black flex items-center justify-center font-bold text-xs shrink-0">
-                      3
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <div className={`w-6 h-6 rounded-md flex items-center justify-center font-bold text-xs shrink-0 ${
+                      canOpenSection3
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-black text-white dark:bg-white dark:text-black'
+                    }`}>
+                      {canOpenSection3 ? <Check className="w-3.5 h-3.5" /> : '3'}
                     </div>
                     <div className="min-w-0">
-                      <h3 className="text-sm font-bold text-gray-900 dark:text-white m-0">
+                      <h3 className="text-[clamp(0.8rem,1.2vw,0.9rem)] font-bold text-gray-900 dark:text-white m-0 truncate">
                         Section 3: Charges, Fuel &amp; Words
                       </h3>
                       <p className="text-[11px] text-gray-500 dark:text-zinc-400 m-0 truncate">
-                        Kerala RTO checkpost, diesel average rate, and rupees in words
+                        {canOpenSection3
+                          ? 'Kerala RTO checkpost, diesel average rate, and rupees in words'
+                          : 'Complete Section 2 first to unlock charges & words'}
                       </p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-gray-100 dark:bg-zinc-800 text-gray-600 dark:text-zinc-400">
-                      {currentBill.keralaRtoEnabled ? 'RTO On' : 'Summary'}
+                      {!canOpenSection3 ? 'Locked' : currentBill.keralaRtoEnabled ? 'RTO On' : 'Summary'}
                     </span>
                     <ChevronDown
                       className={`w-4 h-4 text-gray-500 dark:text-zinc-400 transition-transform duration-200 ${
-                        isSection3Open ? 'rotate-180 text-blue-600 dark:text-blue-400' : ''
+                        isSection3Open && canOpenSection3 ? 'rotate-180 text-blue-600 dark:text-blue-400' : ''
                       }`}
                     />
                   </div>
                 </button>
 
-                {isSection3Open && (
+                {isSection3Open && canOpenSection3 && (
                   <div className="mt-4 space-y-4 animate-in fade-in duration-150">
               {/* KERALA RTO SECTION with Identical Toggle Button Style */}
               <div className="form-section">
@@ -7396,6 +7493,9 @@ export function InvoiceManager() {
                   </div>
                 )}
               </div>
+                  </div>
+                );
+              })()}
             </div>
             )}
 
