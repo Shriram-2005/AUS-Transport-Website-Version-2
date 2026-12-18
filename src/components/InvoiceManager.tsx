@@ -5890,18 +5890,18 @@ export function InvoiceManager() {
           </div>
 
           {/* Mobile & Tablet Segmented View Switcher: Data Entry Form vs. Live A4 Preview */}
-          <div className="lg:hidden flex items-center p-1 rounded-2xl bg-gray-100 dark:bg-zinc-800/80 border border-gray-200 dark:border-zinc-700/60 mb-3.5 shadow-2xs">
+          <div className="lg:hidden flex items-center gap-1 p-1 rounded-2xl bg-gray-100 dark:bg-zinc-800/80 border border-gray-200 dark:border-zinc-700/60 mt-1 mb-3.5 shadow-2xs">
             <button
               type="button"
               onClick={() => setMobileEditorTab('form')}
-              className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer select-none active:scale-[0.98] ${
+              className={`flex-1 min-w-0 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-[clamp(0.72rem,3vw,0.85rem)] font-bold whitespace-nowrap transition-all cursor-pointer select-none active:scale-[0.98] ${
                 mobileEditorTab === 'form'
                   ? 'bg-white dark:bg-zinc-900 text-black dark:text-white shadow-xs'
                   : 'text-gray-500 dark:text-zinc-400 hover:text-black dark:hover:text-white'
               }`}
             >
-              <FileText className="w-4 h-4" />
-              <span>Data Entry Form</span>
+              <FileText className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <span className="truncate">Data Entry</span>
             </button>
             <button
               type="button"
@@ -5911,14 +5911,14 @@ export function InvoiceManager() {
                   setPreviewZoom(calculateFitZoom());
                 });
               }}
-              className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer select-none active:scale-[0.98] ${
+              className={`flex-1 min-w-0 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-[clamp(0.72rem,3vw,0.85rem)] font-bold whitespace-nowrap transition-all cursor-pointer select-none active:scale-[0.98] ${
                 mobileEditorTab === 'preview'
                   ? 'bg-white dark:bg-zinc-900 text-black dark:text-white shadow-xs'
                   : 'text-gray-500 dark:text-zinc-400 hover:text-black dark:hover:text-white'
               }`}
             >
-              <Eye className="w-4 h-4" />
-              <span>Invoice Preview (A4)</span>
+              <Eye className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <span className="truncate">Preview (A4)</span>
             </button>
           </div>
 
@@ -5958,27 +5958,27 @@ export function InvoiceManager() {
                 <button
                   type="button"
                   onClick={() => setIsSection1Open((prev) => !prev)}
-                  className="w-full flex flex-wrap items-center justify-between gap-2 text-left cursor-pointer group py-1"
+                  className="w-full flex items-start justify-between gap-2.5 text-left cursor-pointer group py-1"
                 >
-                  <div className="flex items-center gap-2 min-w-0 flex-1">
-                    <div className={`w-6 h-6 rounded-md flex items-center justify-center font-bold text-xs shrink-0 ${
+                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                    <div className={`w-6 h-6 mt-0.5 rounded-md flex items-center justify-center font-bold text-xs shrink-0 ${
                       isSection1Complete
                         ? 'bg-emerald-600 text-white'
                         : 'bg-black text-white dark:bg-white dark:text-black'
                     }`}>
                       {isSection1Complete ? <Check className="w-3.5 h-3.5" /> : '1'}
                     </div>
-                    <div className="min-w-0">
-                      <h3 className="text-[clamp(0.8rem,1.2vw,0.9rem)] font-bold text-gray-900 dark:text-white m-0 truncate">
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-[clamp(0.78rem,3vw,0.9rem)] font-bold text-gray-900 dark:text-white m-0 leading-snug">
                         Section 1: Non-Trip Related Contents
                       </h3>
-                      <p className="text-[11px] text-gray-500 dark:text-zinc-400 m-0 truncate">
+                      <p className="text-[11px] text-gray-500 dark:text-zinc-400 mt-0.5 mb-0 leading-relaxed">
                         Bill metadata, vehicle registration, and party details
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-gray-100 dark:bg-zinc-800 text-gray-600 dark:text-zinc-400">
+                  <div className="flex items-center gap-1.5 shrink-0 mt-0.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-gray-100 dark:bg-zinc-800 text-gray-600 dark:text-zinc-400 whitespace-nowrap">
                       {currentBill.billNumber ? `Bill #${currentBill.billNumber}` : 'Non-Trip Data'}
                     </span>
                     <ChevronDown
@@ -6478,31 +6478,31 @@ export function InvoiceManager() {
                   type="button"
                   disabled={!canOpenSection2}
                   onClick={() => canOpenSection2 && setIsSection2Open((prev) => !prev)}
-                  className={`w-full flex flex-wrap items-center justify-between gap-2 text-left py-1 ${
+                  className={`w-full flex items-start justify-between gap-2.5 text-left py-1 ${
                     canOpenSection2 ? 'cursor-pointer group' : 'cursor-not-allowed opacity-60'
                   }`}
                 >
-                  <div className="flex items-center gap-2 min-w-0 flex-1">
-                    <div className={`w-6 h-6 rounded-md flex items-center justify-center font-bold text-xs shrink-0 ${
+                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                    <div className={`w-6 h-6 mt-0.5 rounded-md flex items-center justify-center font-bold text-xs shrink-0 ${
                       isSection2Complete
                         ? 'bg-emerald-600 text-white'
                         : 'bg-black text-white dark:bg-white dark:text-black'
                     }`}>
                       {isSection2Complete ? <Check className="w-3.5 h-3.5" /> : '2'}
                     </div>
-                    <div className="min-w-0">
-                      <h3 className="text-[clamp(0.8rem,1.2vw,0.9rem)] font-bold text-gray-900 dark:text-white m-0 truncate">
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-[clamp(0.78rem,3vw,0.9rem)] font-bold text-gray-900 dark:text-white m-0 leading-snug">
                         Section 2: Trip Related Contents
                       </h3>
-                      <p className="text-[11px] text-gray-500 dark:text-zinc-400 m-0 truncate">
+                      <p className="text-[11px] text-gray-500 dark:text-zinc-400 mt-0.5 mb-0 leading-relaxed">
                         {canOpenSection2
                           ? 'Global rate, trip records, route log, distance calculation, and toll'
                           : 'Complete Section 1 first to enter trip details'}
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-blue-100 text-blue-700 dark:bg-blue-900/60 dark:text-blue-300">
+                  <div className="flex items-center gap-1.5 shrink-0 mt-0.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-blue-100 text-blue-700 dark:bg-blue-900/60 dark:text-blue-300 whitespace-nowrap">
                       {canOpenSection2 ? `Trips (${currentBill.visibleTrips}/6)` : 'Locked'}
                     </span>
                     <ChevronDown
@@ -7281,31 +7281,31 @@ export function InvoiceManager() {
                   type="button"
                   disabled={!canOpenSection3}
                   onClick={() => canOpenSection3 && setIsSection3Open((prev) => !prev)}
-                  className={`w-full flex flex-wrap items-center justify-between gap-2 text-left py-1 ${
+                  className={`w-full flex items-start justify-between gap-2.5 text-left py-1 ${
                     canOpenSection3 ? 'cursor-pointer group' : 'cursor-not-allowed opacity-60'
                   }`}
                 >
-                  <div className="flex items-center gap-2 min-w-0 flex-1">
-                    <div className={`w-6 h-6 rounded-md flex items-center justify-center font-bold text-xs shrink-0 ${
+                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                    <div className={`w-6 h-6 mt-0.5 rounded-md flex items-center justify-center font-bold text-xs shrink-0 ${
                       canOpenSection3
                         ? 'bg-emerald-600 text-white'
                         : 'bg-black text-white dark:bg-white dark:text-black'
                     }`}>
                       {canOpenSection3 ? <Check className="w-3.5 h-3.5" /> : '3'}
                     </div>
-                    <div className="min-w-0">
-                      <h3 className="text-[clamp(0.8rem,1.2vw,0.9rem)] font-bold text-gray-900 dark:text-white m-0 truncate">
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-[clamp(0.78rem,3vw,0.9rem)] font-bold text-gray-900 dark:text-white m-0 leading-snug">
                         Section 3: Charges, Fuel &amp; Words
                       </h3>
-                      <p className="text-[11px] text-gray-500 dark:text-zinc-400 m-0 truncate">
+                      <p className="text-[11px] text-gray-500 dark:text-zinc-400 mt-0.5 mb-0 leading-relaxed">
                         {canOpenSection3
                           ? 'Kerala RTO checkpost, diesel average rate, and rupees in words'
                           : 'Complete Section 2 first to unlock charges & words'}
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-gray-100 dark:bg-zinc-800 text-gray-600 dark:text-zinc-400">
+                  <div className="flex items-center gap-1.5 shrink-0 mt-0.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-gray-100 dark:bg-zinc-800 text-gray-600 dark:text-zinc-400 whitespace-nowrap">
                       {!canOpenSection3 ? 'Locked' : currentBill.keralaRtoEnabled ? 'RTO On' : 'Summary'}
                     </span>
                     <ChevronDown
