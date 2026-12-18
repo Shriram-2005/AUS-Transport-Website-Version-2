@@ -67,6 +67,7 @@ import { BillData, getStoredInvoices, INVOICES_CHANGE_EVENT } from '@/lib/invoic
 import { Vehicle, getStoredVehicles, VEHICLES_CHANGE_EVENT } from '@/lib/vehicles';
 import { CustomDatePicker } from './CustomDatePicker';
 import { EditableSelectDropdown } from './EditableSelectDropdown';
+import { StyledSelectDropdown } from './StyledSelectDropdown';
 import { KpiDashboardBar } from './KpiDashboardBar';
 import { KpiCardDefinition } from '@/lib/kpiManager';
 import { REFRESH_MODULE_EVENT } from '@/lib/headerEvents';
@@ -114,6 +115,16 @@ export function FuelManager() {
   const [fuelPaymentAmountMode, setFuelPaymentAmountMode] = useState<'same' | 'different'>('same');
   const [fuelPaymentAmountInput, setFuelPaymentAmountInput] = useState<string>('');
   const [isSavingFuelPayment, setIsSavingFuelPayment] = useState(false);
+
+  // Bulk Payment Date Range modal state
+  const [isBulkPaymentModalOpen, setIsBulkPaymentModalOpen] = useState(false);
+  const [bulkFromDate, setBulkFromDate] = useState<string>('');
+  const [bulkToDate, setBulkToDate] = useState<string>('');
+  const [bulkVehicleFilter, setBulkVehicleFilter] = useState<string>('all');
+  const [bulkBunkFilter, setBulkBunkFilter] = useState<string>('all');
+  const [bulkActionMode, setBulkActionMode] = useState<'paid' | 'pending'>('paid');
+  const [bulkPayDate, setBulkPayDate] = useState<string>('');
+  const [isSavingBulkPayment, setIsSavingBulkPayment] = useState(false);
 
   // Card reordering state
   const [isReorderMode, setIsReorderMode] = useState(false);
@@ -543,6 +554,71 @@ export function FuelManager() {
     setFuelPayments(nextMap);
     await savePaymentMetaItem('__fuel_payments__', entryId, null, nextMap, 'aus_fuel_payments_meta_v1');
   }, [fuelPayments]);
+
+  const handleOpenBulkPaymentModal = useCallback(() => {
+    const now = new Date();
+    const todayStr = `${String(now.getDate()).padStart(2, '0')}-${String(now.getMonth() + 1).padStart(2, '0')}-${now.getFullYear()}`;
+    const firstOfMonthStr = `01-${String(now.getMonth() + 1).padStart(2, '0')}-${now.getFullYear()}`;
+    setBulkFromDate(firstOfMonthStr);
+    setBulkToDate(todayStr);
+    setBulkVehicleFilter(vehicleFilter);
+    setBulkBunkFilter(bunkFilter);
+    setBulkActionMode('paid');
+    setBulkPayDate(todayStr);
+    setIsBulkPaymentModalOpen(true);
+  }, [vehicleFilter, bunkFilter]);
+
+  const bulkMatchedEntries = useMemo(() => {
+    const fromTs = bulkFromDate ? parseDateToTimestamp(bulkFromDate) : 0;
+    const toTs = bulkToDate ? parseDateToTimestamp(bulkToDate) : Number.MAX_SAFE_INTEGER;
+    return fuelEntries.filter((e) => {
+      if (bulkVehicleFilter !== 'all' && e.vehicleNumber !== bulkVehicleFilter) return false;
+      if (bulkBunkFilter !== 'all' && (e.bunkName || '') !== bulkBunkFilter) return false;
+      const entryTs = parseDateToTimestamp(e.date);
+      if (!entryTs) return false;
+      if (fromTs && entryTs < fromTs) return false;
+      if (toTs && entryTs > toTs) return false;
+      return true;
+    });
+  }, [fuelEntries, bulkFromDate, bulkToDate, bulkVehicleFilter, bulkBunkFilter]);
+
+  const handleApplyBulkFuelPayment = useCallback(async () => {
+    if (bulkMatchedEntries.length === 0) return;
+    setIsSavingBulkPayment(true);
+    const nextMap = { ...fuelPayments };
+    const nowIso = new Date().toISOString();
+    try {
+      for (const entry of bulkMatchedEntries) {
+        if (bulkActionMode === 'paid') {
+          const meta: PaymentRecordMeta = {
+            status: 'paid',
+            paymentDate: bulkPayDate.trim() || getTodayDDMMYYYY(),
+            receivedAmount: entry.totalAmount,
+            amountMode: 'same',
+            updatedAt: nowIso,
+          };
+          nextMap[entry.id] = meta;
+        } else {
+          delete nextMap[entry.id];
+        }
+      }
+      setFuelPayments(nextMap);
+      await Promise.all(
+        bulkMatchedEntries.map((entry) =>
+          savePaymentMetaItem(
+            '__fuel_payments__',
+            entry.id,
+            bulkActionMode === 'paid' ? nextMap[entry.id] : null,
+            nextMap,
+            'aus_fuel_payments_meta_v1'
+          )
+        )
+      );
+      setIsBulkPaymentModalOpen(false);
+    } finally {
+      setIsSavingBulkPayment(false);
+    }
+  }, [bulkMatchedEntries, bulkActionMode, bulkPayDate, fuelPayments]);
 
   // Filter vehicles by search query & vehicle filter and apply custom card order
   const filteredVehicles = useMemo(() => {
@@ -1310,94 +1386,108 @@ export function FuelManager() {
       </div>
 
       {/* Fuel Filters Bar */}
-      <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-2xl p-3 sm:p-3.5 shadow-xs flex flex-wrap items-center gap-2">
-        <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-zinc-500 mr-1">
-          <Filter className="w-3.5 h-3.5" />
-          <span>Filters</span>
+      <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-2xl p-3 sm:p-3.5 shadow-xs flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-zinc-500 mr-1">
+            <Filter className="w-3.5 h-3.5" />
+            <span>Filters</span>
+          </div>
+
+          <StyledSelectDropdown
+            title="Filter Vehicle"
+            value={vehicleFilter}
+            defaultValue="all"
+            onChange={(val) => setVehicleFilter(val)}
+            icon={<Truck className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />}
+            options={[
+              { value: 'all', label: 'All Vehicles' },
+              ...vehicles.map((v) => ({ value: v.registrationNumber, label: v.registrationNumber })),
+            ]}
+          />
+
+          <StyledSelectDropdown
+            title="Filter Fuel Type"
+            value={fuelTypeFilter}
+            defaultValue="all"
+            onChange={(val) => setFuelTypeFilter(val)}
+            icon={<Droplets className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />}
+            options={[
+              { value: 'all', label: 'All Fuel Types' },
+              { value: 'Diesel', label: 'Diesel' },
+              { value: 'Petrol', label: 'Petrol' },
+            ]}
+          />
+
+          <StyledSelectDropdown
+            title="Filter Bunk"
+            value={bunkFilter}
+            defaultValue="all"
+            onChange={(val) => setBunkFilter(val)}
+            icon={<Building2 className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />}
+            options={[
+              { value: 'all', label: 'All Bunks' },
+              ...bunkList.map((b) => ({ value: b, label: b })),
+            ]}
+          />
+
+          <StyledSelectDropdown
+            title="Filter Payment Status"
+            value={paymentStatusFilter}
+            defaultValue="all"
+            onChange={(val) => setPaymentStatusFilter(val as 'all' | 'paid' | 'pending')}
+            icon={<CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />}
+            options={[
+              { value: 'all', label: 'All Payments' },
+              { value: 'paid', label: 'Paid / Settled' },
+              { value: 'pending', label: 'Pending' },
+            ]}
+          />
+
+          <StyledSelectDropdown
+            title="Filter Period / Month"
+            value={monthFilter}
+            defaultValue="all"
+            onChange={(val) => setMonthFilter(val)}
+            icon={<Calendar className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />}
+            options={[
+              { value: 'all', label: 'All Months' },
+              { value: '15days', label: 'Last 15 Days' },
+              ...availableMonths,
+            ]}
+          />
+
+          {(vehicleFilter !== 'all' ||
+            fuelTypeFilter !== 'all' ||
+            bunkFilter !== 'all' ||
+            paymentStatusFilter !== 'all' ||
+            monthFilter !== 'all' ||
+            searchQuery.trim() !== '') && (
+            <button
+              type="button"
+              onClick={() => {
+                setVehicleFilter('all');
+                setFuelTypeFilter('all');
+                setBunkFilter('all');
+                setPaymentStatusFilter('all');
+                setMonthFilter('all');
+                setSearchQuery('');
+              }}
+              className="h-9 inline-flex items-center gap-1 px-3 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/70 border border-rose-200 dark:border-rose-900/60 transition-colors cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset</span>
+            </button>
+          )}
         </div>
 
-        <select
-          value={vehicleFilter}
-          onChange={(e) => setVehicleFilter(e.target.value)}
-          className="px-2.5 py-1.5 bg-gray-50 dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg text-xs font-semibold text-gray-700 dark:text-zinc-200 outline-none cursor-pointer"
+        <button
+          type="button"
+          onClick={handleOpenBulkPaymentModal}
+          className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-all cursor-pointer shrink-0"
         >
-          <option value="all">All Vehicles</option>
-          {vehicles.map((v) => (
-            <option key={v.id} value={v.registrationNumber}>
-              {v.registrationNumber}
-            </option>
-          ))}
-        </select>
-
-        <select
-          value={fuelTypeFilter}
-          onChange={(e) => setFuelTypeFilter(e.target.value)}
-          className="px-2.5 py-1.5 bg-gray-50 dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg text-xs font-semibold text-gray-700 dark:text-zinc-200 outline-none cursor-pointer"
-        >
-          <option value="all">All Fuel Types</option>
-          <option value="Diesel">Diesel</option>
-          <option value="Petrol">Petrol</option>
-        </select>
-
-        <select
-          value={bunkFilter}
-          onChange={(e) => setBunkFilter(e.target.value)}
-          className="px-2.5 py-1.5 bg-gray-50 dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg text-xs font-semibold text-gray-700 dark:text-zinc-200 outline-none cursor-pointer max-w-[170px]"
-        >
-          <option value="all">All Bunks</option>
-          {bunkList.map((b) => (
-            <option key={b} value={b}>
-              {b}
-            </option>
-          ))}
-        </select>
-
-        <select
-          value={paymentStatusFilter}
-          onChange={(e) => setPaymentStatusFilter(e.target.value as 'all' | 'paid' | 'pending')}
-          className="px-2.5 py-1.5 bg-gray-50 dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg text-xs font-semibold text-gray-700 dark:text-zinc-200 outline-none cursor-pointer"
-        >
-          <option value="all">All Payments</option>
-          <option value="paid">Paid / Settled</option>
-          <option value="pending">Pending</option>
-        </select>
-
-        <select
-          value={monthFilter}
-          onChange={(e) => setMonthFilter(e.target.value)}
-          className="px-2.5 py-1.5 bg-gray-50 dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg text-xs font-semibold text-gray-700 dark:text-zinc-200 outline-none cursor-pointer"
-        >
-          <option value="all">All Months</option>
-          <option value="15days">Last 15 Days</option>
-          {availableMonths.map((m) => (
-            <option key={m.value} value={m.value}>
-              {m.label}
-            </option>
-          ))}
-        </select>
-
-        {(vehicleFilter !== 'all' ||
-          fuelTypeFilter !== 'all' ||
-          bunkFilter !== 'all' ||
-          paymentStatusFilter !== 'all' ||
-          monthFilter !== 'all' ||
-          searchQuery.trim() !== '') && (
-          <button
-            type="button"
-            onClick={() => {
-              setVehicleFilter('all');
-              setFuelTypeFilter('all');
-              setBunkFilter('all');
-              setPaymentStatusFilter('all');
-              setMonthFilter('all');
-              setSearchQuery('');
-            }}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/70 border border-rose-200 dark:border-rose-900/60 transition-colors cursor-pointer"
-          >
-            <RotateCcw className="w-3 h-3" />
-            <span>Reset</span>
-          </button>
-        )}
+          <CheckCircle2 className="w-3.5 h-3.5" />
+          <span>Bulk Pay / Unpaid</span>
+        </button>
       </div>
 
       {/* Pure Database-Backed Dynamic KPI Dashboard Bar */}
@@ -2784,6 +2874,165 @@ export function FuelManager() {
                 className="px-4 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-xl shadow-xs cursor-pointer"
               >
                 {isSavingFuelPayment ? 'Saving...' : 'Save Payment'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* =========================================================================
+          BULK FUEL PAYMENT (DATE RANGE) MODAL
+      ========================================================================= */}
+      {isBulkPaymentModalOpen && (
+        <div className="fixed inset-0 !m-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-[85] p-4 animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-2xl max-w-lg w-full shadow-2xl p-6 relative space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
+                  <Calendar className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-gray-900 dark:text-zinc-100">
+                    Bulk Fuel Payment Update
+                  </h3>
+                  <p className="text-xs text-gray-500 dark:text-zinc-400">
+                    Select a date range to mark all matching fuel bills as Paid or Not Paid
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsBulkPaymentModalOpen(false)}
+                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-zinc-200 hover:bg-gray-100 dark:hover:bg-zinc-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-gray-600 dark:text-zinc-400 uppercase tracking-wider mb-1.5">
+                  From Date
+                </label>
+                <CustomDatePicker
+                  value={bulkFromDate}
+                  onChange={setBulkFromDate}
+                  placeholder="Select start date"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-gray-600 dark:text-zinc-400 uppercase tracking-wider mb-1.5">
+                  To Date
+                </label>
+                <CustomDatePicker
+                  value={bulkToDate}
+                  onChange={setBulkToDate}
+                  placeholder="Select end date"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <StyledSelectDropdown
+                title="Scope Vehicle"
+                value={bulkVehicleFilter}
+                defaultValue="all"
+                onChange={(val) => setBulkVehicleFilter(val)}
+                icon={<Truck className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />}
+                options={[
+                  { value: 'all', label: 'All Vehicles' },
+                  ...vehicles.map((v) => ({ value: v.registrationNumber, label: v.registrationNumber })),
+                ]}
+              />
+              <StyledSelectDropdown
+                title="Scope Bunk"
+                value={bulkBunkFilter}
+                defaultValue="all"
+                onChange={(val) => setBulkBunkFilter(val)}
+                icon={<Building2 className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />}
+                options={[
+                  { value: 'all', label: 'All Bunks' },
+                  ...bunkList.map((b) => ({ value: b, label: b })),
+                ]}
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-gray-600 dark:text-zinc-400 uppercase tracking-wider mb-1.5">
+                Bulk Action
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setBulkActionMode('paid')}
+                  className={`px-3 py-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                    bulkActionMode === 'paid'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-500 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-gray-50 dark:bg-zinc-800 border-gray-200 dark:border-zinc-700 text-gray-600 dark:text-zinc-300'
+                  }`}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Mark All Paid</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBulkActionMode('pending')}
+                  className={`px-3 py-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                    bulkActionMode === 'pending'
+                      ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-500 text-amber-700 dark:text-amber-300'
+                      : 'bg-gray-50 dark:bg-zinc-800 border-gray-200 dark:border-zinc-700 text-gray-600 dark:text-zinc-300'
+                  }`}
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>Mark All Not Paid</span>
+                </button>
+              </div>
+            </div>
+
+            {bulkActionMode === 'paid' && (
+              <div>
+                <label className="block text-[11px] font-bold text-gray-600 dark:text-zinc-400 uppercase tracking-wider mb-1.5">
+                  Payment Date (Applied to Selected Bills)
+                </label>
+                <CustomDatePicker
+                  value={bulkPayDate}
+                  onChange={setBulkPayDate}
+                  placeholder="Select payment date"
+                />
+              </div>
+            )}
+
+            <div className="p-3 rounded-xl bg-gray-50 dark:bg-zinc-800/70 border border-gray-200 dark:border-zinc-700/80 flex items-center justify-between text-xs">
+              <span className="font-semibold text-gray-600 dark:text-zinc-300">
+                Matching Fuel Bills: <span className="font-black text-gray-900 dark:text-zinc-100">{bulkMatchedEntries.length}</span>
+              </span>
+              <span className="font-mono font-black text-gray-900 dark:text-zinc-100">
+                Rs. {Math.round(bulkMatchedEntries.reduce((s, e) => s + e.totalAmount, 0)).toLocaleString('en-IN')}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsBulkPaymentModalOpen(false)}
+                className="px-4 py-2 text-xs font-semibold text-gray-600 dark:text-zinc-300 hover:bg-gray-100 dark:hover:bg-zinc-800 rounded-xl cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isSavingBulkPayment || bulkMatchedEntries.length === 0}
+                onClick={handleApplyBulkFuelPayment}
+                className={`px-4 py-2 text-xs font-bold text-white rounded-xl shadow-xs cursor-pointer disabled:opacity-50 ${
+                  bulkActionMode === 'paid'
+                    ? 'bg-emerald-600 hover:bg-emerald-700'
+                    : 'bg-amber-600 hover:bg-amber-700'
+                }`}
+              >
+                {isSavingBulkPayment
+                  ? 'Updating...'
+                  : bulkActionMode === 'paid'
+                  ? `Mark ${bulkMatchedEntries.length} Paid`
+                  : `Mark ${bulkMatchedEntries.length} Not Paid`}
               </button>
             </div>
           </div>

@@ -56,6 +56,7 @@ import { jsPDF } from 'jspdf';
 import { toPng, toJpeg } from 'html-to-image';
 import { CustomDatePicker } from './CustomDatePicker';
 import { EditableSelectDropdown } from './EditableSelectDropdown';
+import { StyledSelectDropdown } from './StyledSelectDropdown';
 import { KpiDashboardBar } from './KpiDashboardBar';
 import { KpiCardDefinition } from '@/lib/kpiManager';
 import { getStoredVehicles, saveStoredVehicles, updateVehicleKmFromBill, VEHICLES_CHANGE_EVENT, Vehicle } from '@/lib/vehicles';
@@ -5107,24 +5108,17 @@ export function InvoiceManager() {
 
                   <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                     {/* PDF Quality Select (Recommended / Highest Quality) */}
-                    <div className="inline-flex items-center gap-2 h-9 px-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-700">
-                      <span className="text-[11px] font-bold text-gray-500 dark:text-zinc-400 whitespace-nowrap">
-                        Quality:
-                      </span>
-                      <select
-                        value={pdfQuality}
-                        onChange={(e) => setPdfQuality(e.target.value as 'recommended' | 'highest')}
-                        aria-label="PDF Export Quality"
-                        className="bg-transparent text-xs font-bold text-gray-900 dark:text-zinc-100 focus:outline-none cursor-pointer pr-1"
-                      >
-                        <option value="recommended" className="bg-white dark:bg-zinc-900 text-gray-900 dark:text-zinc-100">
-                          Recommended (Small &amp; Crisp)
-                        </option>
-                        <option value="highest" className="bg-white dark:bg-zinc-900 text-gray-900 dark:text-zinc-100">
-                          Highest Quality
-                        </option>
-                      </select>
-                    </div>
+                    <StyledSelectDropdown
+                      title="PDF Quality"
+                      value={pdfQuality}
+                      defaultValue="recommended"
+                      onChange={(val) => setPdfQuality(val as 'recommended' | 'highest')}
+                      options={[
+                        { value: 'recommended', label: 'Recommended (Small & Crisp)' },
+                        { value: 'highest', label: 'Highest Quality' },
+                      ]}
+                      menuWidthClass="w-60"
+                    />
 
                     <button
                       type="button"
@@ -5585,25 +5579,15 @@ export function InvoiceManager() {
                       {bill.status === 'paid' && (
                         <div className="bill-card-meta-row">
                           <span className="bill-card-meta-label">Amount Received</span>
-                          <span className="bill-card-meta-value font-mono font-bold flex items-center gap-1.5">
-                            <span
-                              className={
-                                bill.receivedAmount !== undefined &&
-                                Math.round(Number(bill.receivedAmount)) !== Math.round(receivableAmount)
-                                  ? 'text-amber-600 dark:text-amber-400'
-                                  : 'text-emerald-700 dark:text-emerald-400'
-                              }
-                            >
-                              ₹ {(bill.receivedAmount !== undefined ? Number(bill.receivedAmount) : receivableAmount).toLocaleString('en-IN')}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={(e) => openPaymentModal(bill, e)}
-                              title="Edit Received Amount & Date"
-                              className="p-1 rounded-md text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-colors cursor-pointer"
-                            >
-                              <Pencil className="w-3 h-3" />
-                            </button>
+                          <span
+                            className={`bill-card-meta-value font-mono font-bold ${
+                              bill.receivedAmount !== undefined &&
+                              Math.round(Number(bill.receivedAmount)) !== Math.round(receivableAmount)
+                                ? 'text-amber-600 dark:text-amber-400'
+                                : 'text-emerald-700 dark:text-emerald-400'
+                            }`}
+                          >
+                            ₹ {(bill.receivedAmount !== undefined ? Number(bill.receivedAmount) : receivableAmount).toLocaleString('en-IN')}
                           </span>
                         </div>
                       )}
