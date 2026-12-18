@@ -348,30 +348,15 @@ export function InvoiceManager() {
       const baseRate =
         billToOpen.trips?.find((t) => !t.manualRateEnabled)?.rate ??
         billToOpen.trips?.[0]?.rate ??
-        20.27;
+        savedDefaultRate;
       setGlobalRateInput(String(baseRate));
       notifySaveStatus('saved');
-      const s1Done =
-        Boolean(billToOpen.billNumber) &&
-        Boolean((billToOpen.date || '').trim()) &&
-        Boolean((billToOpen.vehicleNumber || '').trim());
-      const s2Done = (billToOpen.trips || [])
-        .slice(0, billToOpen.visibleTrips || 1)
-        .some((t) => t.enabled !== false && (Number(t.closingKm) > Number(t.startingKm) || Boolean((t.route || '').trim())));
-      if (s1Done && s2Done) {
-        setIsSection1Open(false);
-        setIsSection2Open(false);
-        setIsSection3Open(false);
-      } else {
-        setIsSection1Open(true);
-        setIsSection2Open(false);
-        setIsSection3Open(false);
-      }
     } else {
-      setIsSection1Open(true);
-      setIsSection2Open(false);
-      setIsSection3Open(false);
+      setGlobalRateInput(String(savedDefaultRate));
     }
+    setIsSection1Open(false);
+    setIsSection2Open(false);
+    setIsSection3Open(false);
     setView('editor');
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
@@ -485,7 +470,86 @@ export function InvoiceManager() {
   const [isSection1Open, setIsSection1Open] = useState(false);
   const [isSection2Open, setIsSection2Open] = useState(false);
   const [isSection3Open, setIsSection3Open] = useState(false);
-  const [globalRateInput, setGlobalRateInput] = useState<string>('20.27');
+  const [savedDefaultRate, setSavedDefaultRate] = useState<number>(() => {
+    if (typeof window !== 'undefined') {
+      const raw = localStorage.getItem('aus_default_global_trip_rate_v1');
+      const parsed = raw ? parseFloat(raw) : NaN;
+      if (Number.isFinite(parsed) && parsed >= 0) return parsed;
+    }
+    return 20.27;
+  });
+  const [globalRateInput, setGlobalRateInput] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      const raw = localStorage.getItem('aus_default_global_trip_rate_v1');
+      const parsed = raw ? parseFloat(raw) : NaN;
+      if (Number.isFinite(parsed) && parsed >= 0) return String(parsed);
+    }
+    return '20.27';
+  });
+  const [defaultRateSavedFeedback, setDefaultRateSavedFeedback] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const supabase = createClient();
+        const { data, error } = await supabase
+          .from('trip_sheet_cell_values')
+          .select('value')
+          .eq('row_key', '__invoice_settings__')
+          .eq('column_key', 'default_global_rate')
+          .maybeSingle();
+        if (!active || error || !data?.value) return;
+        const parsed = parseFloat(data.value);
+        if (Number.isFinite(parsed) && parsed >= 0) {
+          setSavedDefaultRate(parsed);
+          if (typeof window !== 'undefined') {
+            localStorage.setItem('aus_default_global_trip_rate_v1', String(parsed));
+          }
+        }
+      } catch {
+        // Fallback to localStorage value
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSaveDefaultGlobalRate = useCallback(async () => {
+    const parsed = parseFloat(globalRateInput);
+    if (!Number.isFinite(parsed) || parsed < 0) return;
+    setSavedDefaultRate(parsed);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('aus_default_global_trip_rate_v1', String(parsed));
+    }
+    setCurrentBill((prev) => ({
+      ...prev,
+      trips: prev.trips.map((t) =>
+        t.manualRateEnabled ? t : { ...t, rate: parsed }
+      ),
+    }));
+    setDefaultRateSavedFeedback(true);
+    setTimeout(() => setDefaultRateSavedFeedback(false), 2000);
+    try {
+      const supabase = createClient();
+      await supabase
+        .from('trip_sheet_cell_values')
+        .upsert(
+          [
+            {
+              row_key: '__invoice_settings__',
+              column_key: 'default_global_rate',
+              value: String(parsed),
+              updated_at: new Date().toISOString(),
+            },
+          ],
+          { onConflict: 'row_key,column_key' }
+        );
+    } catch {
+      // Ignore remote sync errors; localStorage cache preserved
+    }
+  }, [globalRateInput]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -1917,15 +1981,15 @@ export function InvoiceManager() {
           route: '',
           startingKm: 300000,
           closingKm: 300000,
-          rate: 20.27,
+          rate: savedDefaultRate,
           tollEnabled: false,
           tollAmount: 0,
         },
-        { id: 2, enabled: true, date: '', dcNo: '', particulars: '', itemName: '', itemQuantity: '', route: '', startingKm: 0, closingKm: 0, rate: 20.27, tollEnabled: false, tollAmount: 0 },
-        { id: 3, enabled: true, date: '', dcNo: '', particulars: '', itemName: '', itemQuantity: '', route: '', startingKm: 0, closingKm: 0, rate: 20.27, tollEnabled: false, tollAmount: 0 },
-        { id: 4, enabled: true, date: '', dcNo: '', particulars: '', itemName: '', itemQuantity: '', route: '', startingKm: 0, closingKm: 0, rate: 20.27, tollEnabled: false, tollAmount: 0 },
-        { id: 5, enabled: true, date: '', dcNo: '', particulars: '', itemName: '', itemQuantity: '', route: '', startingKm: 0, closingKm: 0, rate: 20.27, tollEnabled: false, tollAmount: 0 },
-        { id: 6, enabled: true, date: '', dcNo: '', particulars: '', itemName: '', itemQuantity: '', route: '', startingKm: 0, closingKm: 0, rate: 20.27, tollEnabled: false, tollAmount: 0 },
+        { id: 2, enabled: true, date: '', dcNo: '', particulars: '', itemName: '', itemQuantity: '', route: '', startingKm: 0, closingKm: 0, rate: savedDefaultRate, tollEnabled: false, tollAmount: 0 },
+        { id: 3, enabled: true, date: '', dcNo: '', particulars: '', itemName: '', itemQuantity: '', route: '', startingKm: 0, closingKm: 0, rate: savedDefaultRate, tollEnabled: false, tollAmount: 0 },
+        { id: 4, enabled: true, date: '', dcNo: '', particulars: '', itemName: '', itemQuantity: '', route: '', startingKm: 0, closingKm: 0, rate: savedDefaultRate, tollEnabled: false, tollAmount: 0 },
+        { id: 5, enabled: true, date: '', dcNo: '', particulars: '', itemName: '', itemQuantity: '', route: '', startingKm: 0, closingKm: 0, rate: savedDefaultRate, tollEnabled: false, tollAmount: 0 },
+        { id: 6, enabled: true, date: '', dcNo: '', particulars: '', itemName: '', itemQuantity: '', route: '', startingKm: 0, closingKm: 0, rate: savedDefaultRate, tollEnabled: false, tollAmount: 0 },
       ],
       keralaRtoEnabled: false,
       keralaRtoMultiplier: 0,
@@ -6525,7 +6589,7 @@ export function InvoiceManager() {
                           Applies to all trips in this bill unless Manual Rate is enabled for a trip
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
                         <input
                           type="number"
                           step="0.01"
@@ -6544,7 +6608,7 @@ export function InvoiceManager() {
                               }));
                             }
                           }}
-                          className="w-28 px-3 py-1.5 rounded-xl border border-blue-300 dark:border-blue-800 bg-white dark:bg-zinc-900 text-gray-900 dark:text-zinc-100 font-mono text-sm font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          className="w-24 sm:w-28 px-3 py-1.5 rounded-xl border border-blue-300 dark:border-blue-800 bg-white dark:bg-zinc-900 text-gray-900 dark:text-zinc-100 font-mono text-sm font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
                         />
                         <button
                           type="button"
@@ -6563,6 +6627,28 @@ export function InvoiceManager() {
                           className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
                         >
                           Apply All
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleSaveDefaultGlobalRate}
+                          title="Save this rate as the default for all future invoices"
+                          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold shadow-xs transition-colors cursor-pointer ${
+                            defaultRateSavedFeedback
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-white dark:bg-zinc-900 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/50'
+                          }`}
+                        >
+                          {defaultRateSavedFeedback ? (
+                            <>
+                              <Check className="w-3.5 h-3.5" />
+                              <span>Saved</span>
+                            </>
+                          ) : (
+                            <>
+                              <Save className="w-3.5 h-3.5" />
+                              <span>Save Default</span>
+                            </>
+                          )}
                         </button>
                       </div>
                     </div>
