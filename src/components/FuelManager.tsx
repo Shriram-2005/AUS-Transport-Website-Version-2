@@ -1821,42 +1821,20 @@ export function FuelManager() {
                                 <div>Rs.{Math.round(entry.totalAmount).toLocaleString('en-IN')}</div>
                                 {(() => {
                                   const pay = fuelPayments[entry.id];
-                                  const isPaid = pay?.status === 'paid';
-                                  const paidAmt = isPaid
-                                    ? typeof pay.receivedAmount === 'number'
+                                  if (pay?.status !== 'paid') return null;
+                                  const paidAmt =
+                                    typeof pay.receivedAmount === 'number'
                                       ? pay.receivedAmount
-                                      : entry.totalAmount
-                                    : null;
+                                      : entry.totalAmount;
                                   return (
-                                    <button
-                                      type="button"
-                                      onClick={(ev) => {
-                                        ev.stopPropagation();
-                                        openFuelPaymentModal(entry);
-                                      }}
-                                      title={isPaid ? 'Edit Paid Amount & Date' : 'Mark as Paid'}
-                                      className={`mt-0.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold cursor-pointer transition-colors ${
-                                        isPaid
-                                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900'
-                                          : 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-200 dark:border-amber-900/70'
-                                      }`}
-                                    >
-                                      {isPaid ? (
-                                        <>
-                                          <CheckCircle2 className="w-2.5 h-2.5" />
-                                          <span>
-                                            {pay.amountMode === 'different' && paidAmt !== null
-                                              ? `Paid Rs.${Math.round(paidAmt).toLocaleString('en-IN')}`
-                                              : 'Paid'}
-                                          </span>
-                                        </>
-                                      ) : (
-                                        <>
-                                          <Clock className="w-2.5 h-2.5" />
-                                          <span>Pending</span>
-                                        </>
-                                      )}
-                                    </button>
+                                    <span className="mt-0.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900">
+                                      <CheckCircle2 className="w-2.5 h-2.5" />
+                                      <span>
+                                        {pay.amountMode === 'different'
+                                          ? `Paid Rs.${Math.round(paidAmt).toLocaleString('en-IN')}`
+                                          : 'Paid'}
+                                      </span>
+                                    </span>
                                   );
                                 })()}
                               </td>

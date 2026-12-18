@@ -26,7 +26,11 @@ import {
   CheckCircle2,
   Clock,
   Filter,
+  Printer,
+  Truck,
 } from 'lucide-react';
+import { CustomDatePicker } from './CustomDatePicker';
+import { parseDateToTimestamp } from '@/lib/profitAndLoss';
 import {
   fetchPaymentMetaMap,
   savePaymentMetaItem,
@@ -125,6 +129,14 @@ export function DriverManager() {
   const [salaryPayAmountMode, setSalaryPayAmountMode] = useState<'same' | 'different'>('same');
   const [salaryPayAmountInput, setSalaryPayAmountInput] = useState<string>('');
   const [isSavingSalaryPay, setIsSavingSalaryPay] = useState(false);
+
+  // Driver Trip Statement Export (PDF) state
+  const [statementDriver, setStatementDriver] = useState<Driver | null>(null);
+  const [statementFromDate, setStatementFromDate] = useState<string>('');
+  const [statementToDate, setStatementToDate] = useState<string>('');
+  const [statementVehicleFilter, setStatementVehicleFilter] = useState<string>('all');
+  const [statementIncludeAdvances, setStatementIncludeAdvances] = useState<boolean>(true);
+  const [isPrintingStatement, setIsPrintingStatement] = useState<boolean>(false);
   const [quickAdvanceDriver, setQuickAdvanceDriver] = useState<Driver | null>(null);
   const [advanceMonthKey, setAdvanceMonthKey] = useState<string>(getCurrentMonthKey);
   const [advanceAmount, setAdvanceAmount] = useState<string>('');
@@ -472,6 +484,193 @@ export function DriverManager() {
     },
     [salaryPayments]
   );
+
+  // Driver Trip Statement Export helpers (matching FuelManager PDF statement template)
+  const handleOpenDriverStatement = useCallback((driver: Driver) => {
+    setStatementDriver(driver);
+    setStatementFromDate('');
+    setStatementToDate('');
+    setStatementVehicleFilter('all');
+    setStatementIncludeAdvances(true);
+    setActiveMenuId(null);
+  }, []);
+
+  const statementTrips = useMemo(() => {
+    if (!statementDriver) return [];
+    const dId = statementDriver.id;
+    const dNameLower = statementDriver.name.trim().toLowerCase();
+    const fromTs = statementFromDate ? parseDateToTimestamp(statementFromDate) : 0;
+    const toTs = statementToDate ? parseDateToTimestamp(statementToDate) : Number.MAX_SAFE_INTEGER;
+
+    const rows: Array<{
+      id: string;
+      date: string;
+      ts: number;
+      billNumber: string | number;
+      vehicleNumber: string;
+      dcNo: string;
+      route: string;
+      startingKm: number;
+      closingKm: number;
+      runningKm: number;
+      driverRate: number;
+      tripSalary: number;
+    }> = [];
+
+    bills.forEach((bill) => {
+      if (statementVehicleFilter !== 'all' && bill.vehicleNumber !== statementVehicleFilter) return;
+      (bill.trips || []).forEach((t, idx) => {
+        if (t.enabled === false) return;
+        const tName = (t.driverName || '').trim().toLowerCase();
+        const matchesDriver = (t.driverId && t.driverId === dId) || (tName && tName === dNameLower);
+        if (!matchesDriver) return;
+        const tripDate = t.date || bill.date;
+        const ts = parseDateToTimestamp(tripDate);
+        if (fromTs && (!ts || ts < fromTs)) return;
+        if (toTs && toTs < Number.MAX_SAFE_INTEGER && (!ts || ts > toTs)) return;
+        const start = Number(t.startingKm) || 0;
+        const close = Number(t.closingKm) || 0;
+        const runKm = Math.max(0, close - start);
+        const rate = Number(t.driverRate) || Number(statementDriver.ratePerKm) || 0;
+        rows.push({
+          id: `${bill.billNumber}-${t.id || idx}`,
+          date: tripDate,
+          ts,
+          billNumber: bill.billNumber,
+          vehicleNumber: bill.vehicleNumber || '-',
+          dcNo: String(t.dcNo || '-'),
+          route: t.route || t.particulars || '-',
+          startingKm: start,
+          closingKm: close,
+          runningKm: runKm,
+          driverRate: rate,
+          tripSalary: runKm * rate,
+        });
+      });
+    });
+
+    return rows.sort((a, b) => a.ts - b.ts);
+  }, [statementDriver, bills, statementFromDate, statementToDate, statementVehicleFilter]);
+
+  const statementVehicleOptions = useMemo(() => {
+    if (!statementDriver) return [];
+    const dId = statementDriver.id;
+    const dNameLower = statementDriver.name.trim().toLowerCase();
+    const set = new Set<string>();
+    bills.forEach((b) => {
+      const hasDriver = (b.trips || []).some(
+        (t) =>
+          t.enabled !== false &&
+          ((t.driverId && t.driverId === dId) || (t.driverName || '').trim().toLowerCase() === dNameLower)
+      );
+      if (hasDriver && b.vehicleNumber) set.add(b.vehicleNumber);
+    });
+    return Array.from(set).sort();
+  }, [statementDriver, bills]);
+
+  const statementSummary = useMemo(() => {
+    const totalKm = statementTrips.reduce((s, r) => s + r.runningKm, 0);
+    const totalSalary = statementTrips.reduce((s, r) => s + r.tripSalary, 0);
+
+    let totalAdvance = 0;
+    if (statementDriver && statementIncludeAdvances) {
+      const dId = statementDriver.id;
+      const dNameLower = statementDriver.name.trim().toLowerCase();
+      const fromTs = statementFromDate ? parseDateToTimestamp(statementFromDate) : 0;
+      const toTs = statementToDate ? parseDateToTimestamp(statementToDate) : Number.MAX_SAFE_INTEGER;
+      driverAdvances.forEach((a) => {
+        const matches = (a.driverId && a.driverId === dId) || a.driverName.trim().toLowerCase() === dNameLower;
+        if (!matches) return;
+        if (fromTs || (toTs && toTs < Number.MAX_SAFE_INTEGER)) {
+          const advDate = a.advanceDate || (a.monthKey ? `01-${a.monthKey.split('-')[1]}-${a.monthKey.split('-')[0]}` : '');
+          const ts = parseDateToTimestamp(advDate);
+          if (fromTs && ts && ts < fromTs) return;
+          if (toTs < Number.MAX_SAFE_INTEGER && ts && ts > toTs) return;
+        }
+        totalAdvance += Number(a.amount) || 0;
+      });
+    }
+
+    return {
+      tripCount: statementTrips.length,
+      totalKm,
+      totalSalary,
+      totalAdvance,
+      netPayable: totalSalary - totalAdvance,
+    };
+  }, [statementTrips, statementDriver, statementIncludeAdvances, driverAdvances, statementFromDate, statementToDate]);
+
+  const handlePrintDriverStatement = useCallback(() => {
+    if (!statementDriver) return;
+    setIsPrintingStatement(true);
+    const printEl = document.getElementById('aus_driver_statement_print_root');
+    if (!printEl) {
+      setIsPrintingStatement(false);
+      return;
+    }
+
+    let printFrame = document.getElementById('aus_driver_print_frame') as HTMLIFrameElement | null;
+    if (printFrame) printFrame.remove();
+
+    printFrame = document.createElement('iframe');
+    printFrame.id = 'aus_driver_print_frame';
+    printFrame.style.position = 'fixed';
+    printFrame.style.right = '0';
+    printFrame.style.bottom = '0';
+    printFrame.style.width = '0';
+    printFrame.style.height = '0';
+    printFrame.style.border = 'none';
+    printFrame.style.visibility = 'hidden';
+    document.body.appendChild(printFrame);
+
+    const frameDoc = printFrame.contentWindow?.document;
+    if (!frameDoc) {
+      setIsPrintingStatement(false);
+      window.print();
+      return;
+    }
+
+    frameDoc.open();
+    frameDoc.write(`<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <title>Driver Trip Statement - ${statementDriver.name}</title>
+    <style>
+      @page { size: A4 portrait; margin: 12mm 10mm; }
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #111827; background: #fff; line-height: 1.4; font-size: 11px; }
+      .statement-container { width: 100%; }
+      .header-title { text-align: center; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 12px; }
+      .company-name { font-size: 18px; font-weight: 800; letter-spacing: 0.5px; text-transform: uppercase; }
+      .report-title { font-size: 13px; font-weight: 700; color: #374151; margin-top: 2px; }
+      .meta-grid { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; background: #f9fafb; border: 1px solid #e5e7eb; padding: 8px 12px; border-radius: 6px; margin-bottom: 14px; font-size: 11px; }
+      .meta-item { display: flex; flex-direction: column; }
+      .meta-label { font-size: 9px; text-transform: uppercase; color: #6b7280; font-weight: 700; letter-spacing: 0.5px; }
+      .meta-value { font-size: 12px; font-weight: 700; color: #111827; font-family: monospace; }
+      table { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+      th { background: #f3f4f6; border: 1px solid #000; padding: 6px 8px; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; text-align: left; }
+      td { border: 1px solid #d1d5db; padding: 5px 8px; font-size: 10px; }
+      .text-center { text-align: center; }
+      .text-right { text-align: right; }
+      .font-mono { font-family: monospace; }
+      .font-bold { font-weight: 700; }
+      .totals-row td { border-top: 2px solid #000; border-bottom: 2px solid #000; font-weight: 800; background: #f9fafb; font-size: 11px; }
+      .summary-box { margin-top: 10px; padding: 8px 12px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 6px; font-size: 11px; line-height: 1.6; }
+      .signature-row { display: flex; justify-content: space-between; margin-top: 45px; padding-top: 8px; }
+      .signature-line { border-top: 1px dashed #4b5563; width: 180px; text-align: center; font-size: 10px; font-weight: 600; color: #4b5563; padding-top: 4px; }
+    </style>
+  </head>
+  <body>${printEl.innerHTML}</body>
+</html>`);
+    frameDoc.close();
+
+    setTimeout(() => {
+      printFrame?.contentWindow?.focus();
+      printFrame?.contentWindow?.print();
+      setIsPrintingStatement(false);
+    }, 250);
+  }, [statementDriver]);
 
   // Pure Database KPI Cards for Drivers
   const driverCards = useMemo<KpiCardDefinition[]>(() => {
@@ -1300,7 +1499,7 @@ export function DriverManager() {
                             <span>Advance Paid (₹)</span>
                           </button>
 
-                          {/* Mark Salary Paid / Received Option */}
+                          {/* Mark Salary Paid / Unpaid Option */}
                           <button
                             type="button"
                             onClick={() => {
@@ -1315,7 +1514,17 @@ export function DriverManager() {
                             className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 rounded-lg transition-colors cursor-pointer text-left"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>Mark Salary Paid / Edit</span>
+                            <span>Mark Salary Paid / Unpaid</span>
+                          </button>
+
+                          {/* Export Driver Trips Statement (PDF) */}
+                          <button
+                            type="button"
+                            onClick={() => handleOpenDriverStatement(driver)}
+                            className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-indigo-700 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 rounded-lg transition-colors cursor-pointer text-left"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                            <span>Export Trips Statement (PDF)</span>
                           </button>
 
                           {/* Reorder Card Position */}
@@ -1418,15 +1627,16 @@ export function DriverManager() {
                             <tr className="border-b border-gray-200/80 dark:border-zinc-800 text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400 bg-gray-100/70 dark:bg-zinc-800/60">
                               <th className="py-2.5 px-2.5 sm:px-3 text-left font-semibold">Month</th>
                               <th className="py-2.5 px-2 sm:px-2.5 text-center font-semibold">KMs</th>
-                              <th className="py-2.5 px-2 sm:px-2.5 text-right font-semibold">Salary</th>
+                              <th className="py-2.5 px-2 sm:px-2.5 text-right font-semibold">Actual Salary</th>
                               <th className="py-2.5 px-2 sm:px-2.5 text-right font-semibold">Advance</th>
-                              <th className="py-2.5 px-2.5 sm:px-3 text-right font-semibold">Net Pay</th>
+                              <th className="py-2.5 px-2 sm:px-2.5 text-right font-semibold">Net Pay</th>
+                              <th className="py-2.5 px-2.5 sm:px-3 text-right font-semibold">Paying</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-gray-100 dark:divide-zinc-800/60">
                             {mergedStats.length === 0 ? (
                               <tr>
-                                <td colSpan={5} className="py-3 px-3.5 text-center text-[11px] text-gray-400 dark:text-zinc-500 italic">
+                                <td colSpan={6} className="py-3 px-3.5 text-center text-[11px] text-gray-400 dark:text-zinc-500 italic">
                                   No trips recorded for this driver yet
                                 </td>
                               </tr>
@@ -1458,51 +1668,42 @@ export function DriverManager() {
                                       )}
                                     </td>
                                     <td
-                                      className={`py-2.5 px-2.5 sm:px-3 text-right font-mono font-bold whitespace-nowrap ${
+                                      className={`py-2.5 px-2 sm:px-2.5 text-right font-mono font-bold whitespace-nowrap ${
                                         netSalary < 0
                                           ? 'text-rose-600 dark:text-rose-400'
                                           : 'text-emerald-700 dark:text-emerald-400'
                                       }`}
                                     >
-                                      <div>{netSalary < 0 ? '-' : ''}₹{Math.abs(netSalary).toLocaleString('en-IN')}</div>
+                                      {netSalary < 0 ? '-' : ''}₹{Math.abs(netSalary).toLocaleString('en-IN')}
+                                    </td>
+                                    <td className="py-2.5 px-2.5 sm:px-3 text-right font-mono whitespace-nowrap">
                                       {(() => {
                                         const pKey = `${driver.id}::${stat.monthKey}`;
                                         const pay = salaryPayments[pKey];
-                                        const isPaid = pay?.status === 'paid';
-                                        const paidAmt = isPaid
-                                          ? typeof pay.receivedAmount === 'number'
-                                            ? pay.receivedAmount
-                                            : Math.max(0, netSalary)
-                                          : null;
+                                        if (pay?.status !== 'paid') {
+                                          return <span className="text-gray-400 dark:text-zinc-600">-</span>;
+                                        }
+                                        const paidAmt =
+                                          typeof pay.receivedAmount === 'number'
+                                            ? Math.round(pay.receivedAmount)
+                                            : Math.max(0, netSalary);
+                                        const extra = paidAmt - Math.max(0, netSalary);
                                         return (
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              openSalaryPaymentModal(driver, stat.monthKey, stat.monthLabel, netSalary)
-                                            }
-                                            title={isPaid ? 'Edit Paid Salary / Date' : 'Mark Salary Paid'}
-                                            className={`mt-0.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold cursor-pointer transition-colors ${
-                                              isPaid
-                                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900'
-                                                : 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-200 dark:border-amber-900/70'
-                                            }`}
-                                          >
-                                            {isPaid ? (
-                                              <>
-                                                <CheckCircle2 className="w-2.5 h-2.5" />
-                                                <span>
-                                                  {pay.amountMode === 'different' && paidAmt !== null
-                                                    ? `Paid ₹${Math.round(paidAmt).toLocaleString('en-IN')}`
-                                                    : 'Paid'}
-                                                </span>
-                                              </>
-                                            ) : (
-                                              <>
-                                                <Clock className="w-2.5 h-2.5" />
-                                                <span>Pending</span>
-                                              </>
+                                          <div className="inline-flex flex-col items-end">
+                                            <span className="font-bold text-emerald-700 dark:text-emerald-400">
+                                              ₹{paidAmt.toLocaleString('en-IN')}
+                                            </span>
+                                            {extra > 0 && (
+                                              <span className="text-[10px] font-semibold text-blue-600 dark:text-blue-400">
+                                                +₹{extra.toLocaleString('en-IN')} extra
+                                              </span>
                                             )}
-                                          </button>
+                                            {extra < 0 && (
+                                              <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                                                ₹{Math.abs(extra).toLocaleString('en-IN')} less
+                                              </span>
+                                            )}
+                                          </div>
                                         );
                                       })()}
                                     </td>
@@ -1992,29 +2193,66 @@ export function DriverManager() {
               </button>
             </div>
 
-            <div className="p-3 rounded-xl bg-gray-50 dark:bg-zinc-800/70 border border-gray-200 dark:border-zinc-700/80 flex items-center justify-between">
-              <span className="text-xs font-semibold text-gray-500 dark:text-zinc-400">Net Payable Salary</span>
-              <span className="text-sm font-black font-mono text-gray-900 dark:text-zinc-100">
-                ₹ {Math.round(Math.max(0, salaryPayTarget.netSalary)).toLocaleString('en-IN')}
-              </span>
+            <div className="p-3 rounded-xl bg-gray-50 dark:bg-zinc-800/70 border border-gray-200 dark:border-zinc-700/80 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-gray-500 dark:text-zinc-400">Select Month</span>
+                <StyledSelectDropdown
+                  title="Select Salary Month"
+                  value={salaryPayTarget.monthKey}
+                  defaultValue=""
+                  onChange={(mk) => {
+                    const drvStats = calculateDriverMonthlyStats(salaryPayTarget.driver, effectiveBills);
+                    const matched = drvStats.find((s) => s.monthKey === mk);
+                    const adv = getDriverMonthAdvances(salaryPayTarget.driver, mk).reduce(
+                      (s, a) => s + (Number(a.amount) || 0),
+                      0
+                    );
+                    const net = Math.round(matched?.totalSalary || 0) - Math.round(adv);
+                    openSalaryPaymentModal(
+                      salaryPayTarget.driver,
+                      mk,
+                      matched?.monthLabel || formatMonthLabelFromKey(mk),
+                      net
+                    );
+                  }}
+                  options={(() => {
+                    const mStats = calculateDriverMonthlyStats(salaryPayTarget.driver, effectiveBills);
+                    const keys = Array.from(
+                      new Set([
+                        salaryPayTarget.monthKey,
+                        ...mStats.map((s) => s.monthKey),
+                        getCurrentMonthKey(),
+                      ])
+                    ).sort((a, b) => b.localeCompare(a));
+                    return keys.map((mk) => ({
+                      value: mk,
+                      label: mStats.find((s) => s.monthKey === mk)?.monthLabel || formatMonthLabelFromKey(mk),
+                    }));
+                  })()}
+                />
+              </div>
+              <div className="flex items-center justify-between pt-1 border-t border-gray-200/70 dark:border-zinc-700/60">
+                <span className="text-xs font-semibold text-gray-500 dark:text-zinc-400">Net Payable Salary</span>
+                <span className="text-sm font-black font-mono text-gray-900 dark:text-zinc-100">
+                  ₹ {Math.round(Math.max(0, salaryPayTarget.netSalary)).toLocaleString('en-IN')}
+                </span>
+              </div>
             </div>
 
             <div>
               <label className="block text-xs font-bold text-gray-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
                 Payment Date
               </label>
-              <input
-                type="text"
+              <CustomDatePicker
                 value={salaryPayDate}
-                onChange={(e) => setSalaryPayDate(e.target.value)}
+                onChange={setSalaryPayDate}
                 placeholder="DD-MM-YYYY"
-                className="w-full px-3.5 py-2.5 bg-gray-50 dark:bg-zinc-800 border border-gray-300 dark:border-zinc-700 rounded-xl text-sm font-mono text-gray-900 dark:text-zinc-100 outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </div>
 
             <div>
               <label className="block text-xs font-bold text-gray-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
-                Amount Paid
+                Amount We Are Paying
               </label>
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -2026,7 +2264,7 @@ export function DriverManager() {
                       : 'bg-gray-50 dark:bg-zinc-800 border-gray-200 dark:border-zinc-700 text-gray-600 dark:text-zinc-300'
                   }`}
                 >
-                  Same Amount
+                  Same as Net Pay
                 </button>
                 <button
                   type="button"
@@ -2037,20 +2275,23 @@ export function DriverManager() {
                       : 'bg-gray-50 dark:bg-zinc-800 border-gray-200 dark:border-zinc-700 text-gray-600 dark:text-zinc-300'
                   }`}
                 >
-                  Different Amount
+                  Custom / Extra Amount
                 </button>
               </div>
               {salaryPayAmountMode === 'different' && (
-                <div className="mt-2.5">
+                <div className="mt-2.5 space-y-1">
                   <input
                     type="number"
                     step="1"
                     min="0"
                     value={salaryPayAmountInput}
                     onChange={(e) => setSalaryPayAmountInput(e.target.value)}
-                    placeholder="Enter actual salary paid (₹)"
+                    placeholder="Enter amount paying (can be higher or lower)"
                     className="w-full px-3.5 py-2.5 bg-gray-50 dark:bg-zinc-800 border border-gray-300 dark:border-zinc-700 rounded-xl text-sm font-mono font-bold text-gray-900 dark:text-zinc-100 outline-none focus:ring-2 focus:ring-emerald-500"
                   />
+                  <p className="text-[11px] text-gray-500 dark:text-zinc-400">
+                    Actual salary remains ₹{Math.round(Math.max(0, salaryPayTarget.netSalary)).toLocaleString('en-IN')}; the amount entered here will be shown in the Paying column.
+                  </p>
                 </div>
               )}
             </div>
@@ -2091,6 +2332,296 @@ export function DriverManager() {
           </div>
         </div>
       )}
+      {/* =========================================================================
+          GENERATE DRIVER TRIP STATEMENT MODAL (PDF EXPORT)
+      ========================================================================= */}
+      {statementDriver && (
+        <div className="fixed inset-0 !m-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-[85] p-4 animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-2xl max-w-lg w-full shadow-2xl p-6 relative space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-gray-200 dark:border-zinc-800">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-900 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
+                  <Printer className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-gray-900 dark:text-zinc-100">
+                    Export Driver Trip Statement
+                  </h3>
+                  <p className="text-xs text-gray-500 dark:text-zinc-400">
+                    Printable A4 PDF trip &amp; salary statement for {statementDriver.name}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStatementDriver(null)}
+                className="text-gray-400 hover:text-gray-600 dark:hover:text-zinc-300 p-1.5 rounded-lg cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              {/* Quick Date Presets */}
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-gray-500 dark:text-zinc-400">Preset:</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatementFromDate('');
+                    setStatementToDate('');
+                  }}
+                  className="px-3 py-1 rounded-lg text-xs font-semibold bg-gray-100 dark:bg-zinc-800 hover:bg-gray-200 dark:hover:bg-zinc-700 text-gray-700 dark:text-zinc-300 cursor-pointer"
+                >
+                  All Dates
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const d = new Date();
+                    const firstDay = `01-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
+                    const todayStr = `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
+                    setStatementFromDate(firstDay);
+                    setStatementToDate(todayStr);
+                  }}
+                  className="px-3 py-1 rounded-lg text-xs font-semibold bg-gray-100 dark:bg-zinc-800 hover:bg-gray-200 dark:hover:bg-zinc-700 text-gray-700 dark:text-zinc-300 cursor-pointer"
+                >
+                  This Month
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const d = new Date();
+                    const lastMonthDate = new Date(d.getFullYear(), d.getMonth() - 1, 1);
+                    const lastMonthEnd = new Date(d.getFullYear(), d.getMonth(), 0);
+                    setStatementFromDate(
+                      `01-${String(lastMonthDate.getMonth() + 1).padStart(2, '0')}-${lastMonthDate.getFullYear()}`
+                    );
+                    setStatementToDate(
+                      `${String(lastMonthEnd.getDate()).padStart(2, '0')}-${String(lastMonthEnd.getMonth() + 1).padStart(2, '0')}-${lastMonthEnd.getFullYear()}`
+                    );
+                  }}
+                  className="px-3 py-1 rounded-lg text-xs font-semibold bg-gray-100 dark:bg-zinc-800 hover:bg-gray-200 dark:hover:bg-zinc-700 text-gray-700 dark:text-zinc-300 cursor-pointer"
+                >
+                  Last Month
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const d = new Date();
+                    const past = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 14);
+                    setStatementFromDate(
+                      `${String(past.getDate()).padStart(2, '0')}-${String(past.getMonth() + 1).padStart(2, '0')}-${past.getFullYear()}`
+                    );
+                    setStatementToDate(
+                      `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`
+                    );
+                  }}
+                  className="px-3 py-1 rounded-lg text-xs font-semibold bg-gray-100 dark:bg-zinc-800 hover:bg-gray-200 dark:hover:bg-zinc-700 text-gray-700 dark:text-zinc-300 cursor-pointer"
+                >
+                  Last 15 Days
+                </button>
+              </div>
+
+              {/* Custom Date Range Picker */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="text-xs font-bold text-gray-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5 block">
+                    From Date
+                  </label>
+                  <CustomDatePicker
+                    value={statementFromDate}
+                    onChange={setStatementFromDate}
+                    placeholder="All dates"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-gray-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5 block">
+                    To Date
+                  </label>
+                  <CustomDatePicker
+                    value={statementToDate}
+                    onChange={setStatementToDate}
+                    placeholder="Today"
+                  />
+                </div>
+              </div>
+
+              {/* Vehicle Scope & Advance Toggle */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <StyledSelectDropdown
+                  title="Filter Vehicle"
+                  value={statementVehicleFilter}
+                  defaultValue="all"
+                  onChange={setStatementVehicleFilter}
+                  icon={<Truck className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />}
+                  options={[
+                    { value: 'all', label: 'All Vehicles' },
+                    ...statementVehicleOptions.map((v) => ({ value: v, label: v })),
+                  ]}
+                />
+
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-zinc-300 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={statementIncludeAdvances}
+                    onChange={(e) => setStatementIncludeAdvances(e.target.checked)}
+                    className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span>Include Advance Deduction</span>
+                </label>
+              </div>
+
+              {/* Live Preview Summary */}
+              <div className="p-4 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/60 space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-gray-600 dark:text-zinc-400">Matching Trips:</span>
+                  <span className="font-bold text-gray-900 dark:text-zinc-100">{statementSummary.tripCount}</span>
+                </div>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-gray-600 dark:text-zinc-400">Total Distance:</span>
+                  <span className="font-mono font-bold text-gray-900 dark:text-zinc-100">
+                    {statementSummary.totalKm.toLocaleString('en-IN')} KM
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-gray-600 dark:text-zinc-400">Actual Trip Salary:</span>
+                  <span className="font-mono font-bold text-gray-900 dark:text-zinc-100">
+                    ₹ {Math.round(statementSummary.totalSalary).toLocaleString('en-IN')}
+                  </span>
+                </div>
+                {statementIncludeAdvances && statementSummary.totalAdvance > 0 && (
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-gray-600 dark:text-zinc-400">Advances Deducted:</span>
+                    <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
+                      - ₹ {Math.round(statementSummary.totalAdvance).toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between text-xs pt-1 border-t border-indigo-200/70 dark:border-indigo-800/60">
+                  <span className="font-bold text-gray-700 dark:text-zinc-200">Net Payable:</span>
+                  <span className="font-mono font-black text-indigo-700 dark:text-indigo-400 text-sm">
+                    ₹ {Math.round(statementSummary.netPayable).toLocaleString('en-IN')}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-2 border-t border-gray-100 dark:border-zinc-800">
+                <button
+                  type="button"
+                  onClick={() => setStatementDriver(null)}
+                  className="px-4 py-2.5 rounded-xl text-sm font-semibold text-gray-600 dark:text-zinc-300 hover:bg-gray-100 dark:hover:bg-zinc-800 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePrintDriverStatement}
+                  disabled={statementSummary.tripCount === 0 || isPrintingStatement}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>{isPrintingStatement ? 'Preparing...' : 'Print / Save PDF'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          HIDDEN PRINTABLE DRIVER TRIP STATEMENT ROOT
+      ========================================================================= */}
+      <div style={{ display: 'none' }}>
+        {statementDriver && (
+          <div id="aus_driver_statement_print_root" className="statement-container">
+            <div className="header-title">
+              <div className="company-name">AUS TRANSPORT</div>
+              <div className="report-title">DRIVER TRIP &amp; SALARY STATEMENT</div>
+            </div>
+
+            <div className="meta-grid">
+              <div className="meta-item">
+                <span className="meta-label">Driver Name</span>
+                <span className="meta-value">{statementDriver.name}</span>
+              </div>
+              <div className="meta-item">
+                <span className="meta-label">Vehicle Filter</span>
+                <span className="meta-value">
+                  {statementVehicleFilter === 'all' ? 'All Vehicles' : statementVehicleFilter}
+                </span>
+              </div>
+              <div className="meta-item">
+                <span className="meta-label">Report Period</span>
+                <span className="meta-value">
+                  {statementFromDate || 'Start'} to {statementToDate || 'Current'}
+                </span>
+              </div>
+              <div className="meta-item">
+                <span className="meta-label">Generated On</span>
+                <span className="meta-value">{new Date().toLocaleString('en-IN')}</span>
+              </div>
+            </div>
+
+            <table>
+              <thead>
+                <tr>
+                  <th className="text-center" style={{ width: '5%' }}>S.No</th>
+                  <th className="text-center" style={{ width: '11%' }}>Date</th>
+                  <th style={{ width: '13%' }}>Vehicle</th>
+                  <th className="text-center" style={{ width: '9%' }}>Bill #</th>
+                  <th style={{ width: '25%' }}>Route / Particulars</th>
+                  <th className="text-right" style={{ width: '12%' }}>KM Range</th>
+                  <th className="text-right" style={{ width: '8%' }}>Run KM</th>
+                  <th className="text-right" style={{ width: '7%' }}>Rate</th>
+                  <th className="text-right" style={{ width: '10%' }}>Salary</th>
+                </tr>
+              </thead>
+              <tbody>
+                {statementTrips.map((row, idx) => (
+                  <tr key={row.id}>
+                    <td className="text-center font-mono">{idx + 1}</td>
+                    <td className="text-center font-mono font-bold">{row.date}</td>
+                    <td className="font-mono font-bold">{row.vehicleNumber}</td>
+                    <td className="text-center font-mono">{row.billNumber}</td>
+                    <td>{row.route}</td>
+                    <td className="text-right font-mono">
+                      {row.startingKm}-{row.closingKm}
+                    </td>
+                    <td className="text-right font-mono font-bold">{row.runningKm}</td>
+                    <td className="text-right font-mono">{row.driverRate.toFixed(2)}</td>
+                    <td className="text-right font-mono font-bold">
+                      Rs.{Math.round(row.tripSalary).toLocaleString('en-IN')}
+                    </td>
+                  </tr>
+                ))}
+                <tr className="totals-row">
+                  <td colSpan={6} className="text-right">TOTAL ({statementSummary.tripCount} TRIPS)</td>
+                  <td className="text-right font-mono">{statementSummary.totalKm.toLocaleString('en-IN')}</td>
+                  <td></td>
+                  <td className="text-right font-mono">
+                    Rs.{Math.round(statementSummary.totalSalary).toLocaleString('en-IN')}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+
+            <div className="summary-box">
+              <div><strong>Total Distance:</strong> {statementSummary.totalKm.toLocaleString('en-IN')} KM across {statementSummary.tripCount} trips</div>
+              <div><strong>Actual Trip Salary:</strong> Rs.{Math.round(statementSummary.totalSalary).toLocaleString('en-IN')}</div>
+              {statementIncludeAdvances && (
+                <div><strong>Advances Deducted:</strong> Rs.{Math.round(statementSummary.totalAdvance).toLocaleString('en-IN')}</div>
+              )}
+              <div><strong>Net Payable Salary:</strong> Rs.{Math.round(statementSummary.netPayable).toLocaleString('en-IN')}</div>
+            </div>
+
+            <div className="signature-row">
+              <div className="signature-line">Driver Signature</div>
+              <div className="signature-line">Authorized Signatory</div>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
