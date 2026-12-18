@@ -166,6 +166,7 @@ export interface TripItem {
   startingKm: number;
   closingKm: number;
   rate: number;
+  manualRateEnabled?: boolean;
   tollEnabled: boolean;
   tollAmount: number;
 }
@@ -344,8 +345,16 @@ export function InvoiceManager() {
       isDirtyRef.current = false;
       setCurrentBill(billToOpen);
       currentBillRef.current = billToOpen;
+      const baseRate =
+        billToOpen.trips?.find((t) => !t.manualRateEnabled)?.rate ??
+        billToOpen.trips?.[0]?.rate ??
+        20.27;
+      setGlobalRateInput(String(baseRate));
       notifySaveStatus('saved');
     }
+    setIsSection1Open(false);
+    setIsSection2Open(false);
+    setIsSection3Open(false);
     setView('editor');
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
@@ -454,6 +463,12 @@ export function InvoiceManager() {
   });
   const [isAddingConsigneePreset, setIsAddingConsigneePreset] = useState(false);
   const [newPresetDraft, setNewPresetDraft] = useState({ label: '', name: '', address: '', gst: '' });
+
+  // Collapsible data entry sections & global bill rate
+  const [isSection1Open, setIsSection1Open] = useState(false);
+  const [isSection2Open, setIsSection2Open] = useState(false);
+  const [isSection3Open, setIsSection3Open] = useState(false);
+  const [globalRateInput, setGlobalRateInput] = useState<string>('20.27');
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -5905,26 +5920,40 @@ export function InvoiceManager() {
               {/* =========================================================================
                   SECTION 1: NON-TRIP RELATED CONTENTS (Bill Logistics & Parties)
               ========================================================================= */}
-              <div className="form-section border-b-2 border-gray-200 dark:border-zinc-800 pb-5 mb-5">
-                {/* Section 1 Header */}
-                <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-md bg-black text-white dark:bg-white dark:text-black flex items-center justify-center font-bold text-xs">
+              <div className="form-section border-b-2 border-gray-200 dark:border-zinc-800 pb-4 mb-4">
+                {/* Section 1 Collapsible Header */}
+                <button
+                  type="button"
+                  onClick={() => setIsSection1Open((prev) => !prev)}
+                  className="w-full flex items-center justify-between gap-2 text-left cursor-pointer group py-1"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-6 h-6 rounded-md bg-black text-white dark:bg-white dark:text-black flex items-center justify-center font-bold text-xs shrink-0">
                       1
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <h3 className="text-sm font-bold text-gray-900 dark:text-white m-0">
                         Section 1: Non-Trip Related Contents
                       </h3>
-                      <p className="text-[11px] text-gray-500 dark:text-zinc-400 m-0">
+                      <p className="text-[11px] text-gray-500 dark:text-zinc-400 m-0 truncate">
                         Bill metadata, vehicle registration, and party details
                       </p>
                     </div>
                   </div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-gray-100 dark:bg-zinc-800 text-gray-600 dark:text-zinc-400">
-                    Non-Trip Data
-                  </span>
-                </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-gray-100 dark:bg-zinc-800 text-gray-600 dark:text-zinc-400">
+                      {currentBill.billNumber ? `Bill #${currentBill.billNumber}` : 'Non-Trip Data'}
+                    </span>
+                    <ChevronDown
+                      className={`w-4 h-4 text-gray-500 dark:text-zinc-400 transition-transform duration-200 ${
+                        isSection1Open ? 'rotate-180 text-blue-600 dark:text-blue-400' : ''
+                      }`}
+                    />
+                  </div>
+                </button>
+
+                {isSection1Open && (
+                  <div className="mt-4 animate-in fade-in duration-150">
 
                 {/* 3 Columns: Bill No, Bill Date, Vehicle No */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
@@ -6021,23 +6050,45 @@ export function InvoiceManager() {
                         </span>
                       </div>
 
-                      {/* Manual Override Checkbox Toggle */}
-                      <label className="flex items-center gap-1.5 text-xs font-semibold text-gray-700 dark:text-zinc-300 cursor-pointer select-none">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(currentBill.consigneeOverride)}
-                          onChange={(e) => {
-                            const isOverride = e.target.checked;
+                      {/* Manual Override Switch Toggle (same style as Toll & Kerala RTO) */}
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded transition-colors duration-200 ${
+                            currentBill.consigneeOverride
+                              ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300'
+                              : 'bg-gray-100 text-gray-400 dark:bg-zinc-800 dark:text-zinc-500'
+                          }`}
+                        >
+                          {currentBill.consigneeOverride ? 'Manual On' : 'Disabled'}
+                        </span>
+                        <button
+                          type="button"
+                          id="consigneeOverrideToggleBtn"
+                          role="switch"
+                          aria-checked={Boolean(currentBill.consigneeOverride)}
+                          onClick={() => {
+                            const isOverride = !Boolean(currentBill.consigneeOverride);
                             setCurrentBill({
                               ...currentBill,
                               consigneeOverride: isOverride,
                               consigneePreset: isOverride ? 'custom' : (currentBill.consigneePreset || 'broiler_branch'),
                             });
                           }}
-                          className="rounded border-gray-300 text-blue-600 focus:ring-blue-500 w-3.5 h-3.5 cursor-pointer"
-                        />
-                        <span>Manual Override</span>
-                      </label>
+                          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 select-none ${
+                            currentBill.consigneeOverride
+                              ? 'bg-blue-600 dark:bg-blue-500'
+                              : 'bg-gray-300 dark:bg-zinc-700'
+                          }`}
+                        >
+                          <span className="sr-only">Toggle Manual Override</span>
+                          <span
+                            aria-hidden="true"
+                            className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
+                              currentBill.consigneeOverride ? 'translate-x-5' : 'translate-x-0'
+                            }`}
+                          />
+                        </button>
+                      </div>
                     </div>
 
                     {/* Preset Dropdown */}
@@ -6356,31 +6407,98 @@ export function InvoiceManager() {
                     )}
                   </div>
                 </div>
+                  </div>
+                )}
               </div>
 
               {/* =========================================================================
                   SECTION 2: TRIP RELATED CONTENTS (Trips, DC, KMs, Toll, Charges)
               ========================================================================= */}
-              <div className="form-section">
-                {/* Section 2 Header */}
-                <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-md bg-black text-white dark:bg-white dark:text-black flex items-center justify-center font-bold text-xs">
+              <div className="form-section border-b-2 border-gray-200 dark:border-zinc-800 pb-4 mb-4">
+                {/* Section 2 Collapsible Header */}
+                <button
+                  type="button"
+                  onClick={() => setIsSection2Open((prev) => !prev)}
+                  className="w-full flex items-center justify-between gap-2 text-left cursor-pointer group py-1"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-6 h-6 rounded-md bg-black text-white dark:bg-white dark:text-black flex items-center justify-center font-bold text-xs shrink-0">
                       2
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <h3 className="text-sm font-bold text-gray-900 dark:text-white m-0">
                         Section 2: Trip Related Contents
                       </h3>
-                      <p className="text-[11px] text-gray-500 dark:text-zinc-400 m-0">
-                        Trip records, route log, distance calculation, toll, and trip charges
+                      <p className="text-[11px] text-gray-500 dark:text-zinc-400 m-0 truncate">
+                        Global rate, trip records, route log, distance calculation, and toll
                       </p>
                     </div>
                   </div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-blue-100 text-blue-700 dark:bg-blue-900/60 dark:text-blue-300">
-                    Trips ({currentBill.visibleTrips}/6)
-                  </span>
-                </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-blue-100 text-blue-700 dark:bg-blue-900/60 dark:text-blue-300">
+                      Trips ({currentBill.visibleTrips}/6)
+                    </span>
+                    <ChevronDown
+                      className={`w-4 h-4 text-gray-500 dark:text-zinc-400 transition-transform duration-200 ${
+                        isSection2Open ? 'rotate-180 text-blue-600 dark:text-blue-400' : ''
+                      }`}
+                    />
+                  </div>
+                </button>
+
+                {isSection2Open && (
+                  <div className="mt-4 animate-in fade-in duration-150">
+                    {/* Global Bill Rate Control */}
+                    <div className="p-3 rounded-xl bg-blue-50/50 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-900/50 mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <div>
+                        <div className="text-xs font-bold text-blue-900 dark:text-blue-200">
+                          Global Trip Rate (₹/KM)
+                        </div>
+                        <div className="text-[11px] text-gray-500 dark:text-zinc-400">
+                          Applies to all trips in this bill unless Manual Rate is enabled for a trip
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <input
+                          type="number"
+                          step="0.01"
+                          value={globalRateInput}
+                          onWheel={(e) => e.currentTarget.blur()}
+                          onChange={(e) => {
+                            const valStr = e.target.value;
+                            setGlobalRateInput(valStr);
+                            const parsed = parseFloat(valStr);
+                            if (Number.isFinite(parsed) && parsed >= 0) {
+                              setCurrentBill((prev) => ({
+                                ...prev,
+                                trips: prev.trips.map((t) =>
+                                  t.manualRateEnabled ? t : { ...t, rate: parsed }
+                                ),
+                              }));
+                            }
+                          }}
+                          className="w-28 px-3 py-1.5 rounded-xl border border-blue-300 dark:border-blue-800 bg-white dark:bg-zinc-900 text-gray-900 dark:text-zinc-100 font-mono text-sm font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const parsed = parseFloat(globalRateInput);
+                            if (!Number.isFinite(parsed) || parsed < 0) return;
+                            setCurrentBill((prev) => ({
+                              ...prev,
+                              trips: prev.trips.map((t) => ({
+                                ...t,
+                                rate: parsed,
+                                manualRateEnabled: false,
+                              })),
+                            }));
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                        >
+                          Apply All
+                        </button>
+                      </div>
+                    </div>
 
                 {/* Redesigned Trip Selector Tabs Bar */}
                 <div className="p-2 rounded-xl bg-gray-100/90 dark:bg-zinc-800/80 border border-gray-200 dark:border-zinc-700/60 mb-4">
@@ -6902,17 +7020,68 @@ export function InvoiceManager() {
                     </div>
 
                     <div className="form-group mb-0">
-                      <label className="text-xs font-semibold text-gray-700 dark:text-zinc-300 mb-1.5 block">
-                        Rate (₹/KM)
-                      </label>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <label className="text-xs font-semibold text-gray-700 dark:text-zinc-300">
+                          Rate (₹/KM)
+                        </label>
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded ${
+                              activeTrip.manualRateEnabled
+                                ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300'
+                                : 'bg-gray-100 text-gray-400 dark:bg-zinc-800 dark:text-zinc-500'
+                            }`}
+                          >
+                            {activeTrip.manualRateEnabled ? 'Manual' : 'Global'}
+                          </span>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={Boolean(activeTrip.manualRateEnabled)}
+                            onClick={() => {
+                              const nextManual = !Boolean(activeTrip.manualRateEnabled);
+                              setCurrentBill((prev) => ({
+                                ...prev,
+                                trips: prev.trips.map((t) =>
+                                  t.id === activeTrip.id
+                                    ? {
+                                        ...t,
+                                        manualRateEnabled: nextManual,
+                                        rate: nextManual ? t.rate : (parseFloat(globalRateInput) || t.rate),
+                                      }
+                                    : t
+                                ),
+                              }));
+                            }}
+                            title="Toggle Manual Rate Override for this trip"
+                            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none select-none ${
+                              activeTrip.manualRateEnabled
+                                ? 'bg-blue-600 dark:bg-blue-500'
+                                : 'bg-gray-300 dark:bg-zinc-700'
+                            }`}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
+                                activeTrip.manualRateEnabled ? 'translate-x-4' : 'translate-x-0'
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      </div>
                       <input
                         type="number"
                         step="0.01"
                         placeholder="20.27"
                         value={activeTrip.rate}
+                        disabled={!activeTrip.manualRateEnabled}
                         onWheel={(e) => e.currentTarget.blur()}
                         onChange={(e) => updateActiveTripField('rate', e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-900 dark:text-zinc-100 font-mono text-sm font-semibold shadow-xs hover:border-gray-400 dark:hover:border-zinc-600 focus:outline-none focus:border-blue-600 dark:focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all"
+                        className={`w-full px-3.5 py-2.5 rounded-xl border font-mono text-sm font-semibold shadow-xs transition-all ${
+                          activeTrip.manualRateEnabled
+                            ? 'border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-900 dark:text-zinc-100 hover:border-gray-400 dark:hover:border-zinc-600 focus:outline-none focus:border-blue-600 dark:focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10'
+                            : 'border-dashed border-gray-300 dark:border-zinc-800 bg-gray-50/80 dark:bg-zinc-900/40 text-gray-600 dark:text-zinc-400 cursor-not-allowed select-none'
+                        }`}
                       />
                     </div>
 
@@ -7012,8 +7181,46 @@ export function InvoiceManager() {
                     </div>
                   </div>
                 </div>
+                  </div>
+                )}
               </div>
 
+              {/* =========================================================================
+                  SECTION 3: ADDITIONAL CHARGES, DIESEL RATE & RUPEES IN WORDS
+              ========================================================================= */}
+              <div className="form-section">
+                <button
+                  type="button"
+                  onClick={() => setIsSection3Open((prev) => !prev)}
+                  className="w-full flex items-center justify-between gap-2 text-left cursor-pointer group py-1"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-6 h-6 rounded-md bg-black text-white dark:bg-white dark:text-black flex items-center justify-center font-bold text-xs shrink-0">
+                      3
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-bold text-gray-900 dark:text-white m-0">
+                        Section 3: Charges, Fuel &amp; Words
+                      </h3>
+                      <p className="text-[11px] text-gray-500 dark:text-zinc-400 m-0 truncate">
+                        Kerala RTO checkpost, diesel average rate, and rupees in words
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-gray-100 dark:bg-zinc-800 text-gray-600 dark:text-zinc-400">
+                      {currentBill.keralaRtoEnabled ? 'RTO On' : 'Summary'}
+                    </span>
+                    <ChevronDown
+                      className={`w-4 h-4 text-gray-500 dark:text-zinc-400 transition-transform duration-200 ${
+                        isSection3Open ? 'rotate-180 text-blue-600 dark:text-blue-400' : ''
+                      }`}
+                    />
+                  </div>
+                </button>
+
+                {isSection3Open && (
+                  <div className="mt-4 space-y-4 animate-in fade-in duration-150">
               {/* KERALA RTO SECTION with Identical Toggle Button Style */}
               <div className="form-section">
                 <div className="flex items-center justify-between mb-2.5">
@@ -7185,6 +7392,9 @@ export function InvoiceManager() {
                     }`}
                   />
                 </div>
+              </div>
+                  </div>
+                )}
               </div>
             </div>
             )}
