@@ -487,6 +487,7 @@ export function InvoiceManager() {
     return '20.27';
   });
   const [defaultRateSavedFeedback, setDefaultRateSavedFeedback] = useState(false);
+  const [confirmUpcomingRateOpen, setConfirmUpcomingRateOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -6624,14 +6625,19 @@ export function InvoiceManager() {
                               })),
                             }));
                           }}
+                          title="Apply this rate to all trips in this bill only"
                           className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
                         >
-                          Apply All
+                          Apply to This Bill
                         </button>
                         <button
                           type="button"
-                          onClick={handleSaveDefaultGlobalRate}
-                          title="Save this rate as the default for all future invoices"
+                          onClick={() => {
+                            const parsed = parseFloat(globalRateInput);
+                            if (!Number.isFinite(parsed) || parsed < 0) return;
+                            setConfirmUpcomingRateOpen(true);
+                          }}
+                          title="Apply and save this rate for all upcoming new bills"
                           className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold shadow-xs transition-colors cursor-pointer ${
                             defaultRateSavedFeedback
                               ? 'bg-emerald-600 text-white'
@@ -6641,12 +6647,12 @@ export function InvoiceManager() {
                           {defaultRateSavedFeedback ? (
                             <>
                               <Check className="w-3.5 h-3.5" />
-                              <span>Saved</span>
+                              <span>Saved for Upcoming Bills</span>
                             </>
                           ) : (
                             <>
                               <Save className="w-3.5 h-3.5" />
-                              <span>Save Default</span>
+                              <span>Apply to Upcoming Bills</span>
                             </>
                           )}
                         </button>
@@ -8689,6 +8695,59 @@ export function InvoiceManager() {
                 className="px-4 py-2 rounded-xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white active:scale-95 transition-all shadow-sm cursor-pointer"
               >
                 Confirm Payment Received
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Apply Global Rate to Upcoming Bills Modal */}
+      {confirmUpcomingRateOpen && (
+        <div className="fixed inset-0 !m-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-[90] p-4 animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-2xl max-w-md w-full shadow-2xl p-6 relative space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+                <Save className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-gray-900 dark:text-zinc-100">
+                  Apply Rate to Upcoming Bills?
+                </h3>
+                <p className="text-xs text-gray-500 dark:text-zinc-400">
+                  Confirm new default trip rate
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-gray-50 dark:bg-zinc-800/70 border border-gray-200 dark:border-zinc-700/80 space-y-1.5 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-gray-500 dark:text-zinc-400">New Upcoming Rate</span>
+                <span className="font-mono font-black text-emerald-700 dark:text-emerald-400 text-sm">
+                  ₹ {parseFloat(globalRateInput || '0').toFixed(2)} / KM
+                </span>
+              </div>
+              <p className="text-[11px] text-gray-500 dark:text-zinc-400 leading-relaxed pt-1 border-t border-gray-200/70 dark:border-zinc-700/60">
+                This rate will be applied to this bill and automatically used for all upcoming new bills. Existing saved invoices will not be changed.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmUpcomingRateOpen(false)}
+                className="px-4 py-2 text-xs font-semibold text-gray-600 dark:text-zinc-300 hover:bg-gray-100 dark:hover:bg-zinc-800 rounded-xl cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await handleSaveDefaultGlobalRate();
+                  setConfirmUpcomingRateOpen(false);
+                }}
+                className="px-4 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-xs cursor-pointer"
+              >
+                Confirm &amp; Apply to Upcoming Bills
               </button>
             </div>
           </div>
