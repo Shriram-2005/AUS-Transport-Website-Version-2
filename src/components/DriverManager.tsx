@@ -137,6 +137,16 @@ export function DriverManager() {
   const [statementVehicleFilter, setStatementVehicleFilter] = useState<string>('all');
   const [statementIncludeAdvances, setStatementIncludeAdvances] = useState<boolean>(true);
   const [isPrintingStatement, setIsPrintingStatement] = useState<boolean>(false);
+
+  // Per-month row 3-dot menu state
+  const [activeMonthMenu, setActiveMonthMenu] = useState<{
+    driver: Driver;
+    monthKey: string;
+    monthLabel: string;
+    netSalary: number;
+    anchorTop: number;
+    anchorRight: number;
+  } | null>(null);
   const [quickAdvanceDriver, setQuickAdvanceDriver] = useState<Driver | null>(null);
   const [advanceMonthKey, setAdvanceMonthKey] = useState<string>(getCurrentMonthKey);
   const [advanceAmount, setAdvanceAmount] = useState<string>('');
@@ -1626,17 +1636,19 @@ export function DriverManager() {
                           <thead>
                             <tr className="border-b border-gray-200/80 dark:border-zinc-800 text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400 bg-gray-100/70 dark:bg-zinc-800/60">
                               <th className="py-2.5 px-2.5 sm:px-3 text-left font-semibold">Month</th>
+                              <th className="py-2.5 px-2 sm:px-2.5 text-center font-semibold">Trips</th>
                               <th className="py-2.5 px-2 sm:px-2.5 text-center font-semibold">KMs</th>
                               <th className="py-2.5 px-2 sm:px-2.5 text-right font-semibold">Actual Salary</th>
                               <th className="py-2.5 px-2 sm:px-2.5 text-right font-semibold">Advance</th>
                               <th className="py-2.5 px-2 sm:px-2.5 text-right font-semibold">Net Pay</th>
-                              <th className="py-2.5 px-2.5 sm:px-3 text-right font-semibold">Paying</th>
+                              <th className="py-2.5 px-2 sm:px-2.5 text-right font-semibold">Paying</th>
+                              <th className="py-2.5 px-1.5 sm:px-2 text-center font-semibold w-8">Act</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-gray-100 dark:divide-zinc-800/60">
                             {mergedStats.length === 0 ? (
                               <tr>
-                                <td colSpan={6} className="py-3 px-3.5 text-center text-[11px] text-gray-400 dark:text-zinc-500 italic">
+                                <td colSpan={8} className="py-3 px-3.5 text-center text-[11px] text-gray-400 dark:text-zinc-500 italic">
                                   No trips recorded for this driver yet
                                 </td>
                               </tr>
@@ -1651,6 +1663,9 @@ export function DriverManager() {
                                   <tr key={stat.monthKey} className="hover:bg-emerald-50/30 dark:hover:bg-emerald-950/10 transition-colors">
                                     <td className="py-2.5 px-2.5 sm:px-3 font-medium text-gray-800 dark:text-zinc-200 whitespace-nowrap">
                                       {stat.monthLabel}
+                                    </td>
+                                    <td className="py-2.5 px-2 sm:px-2.5 text-center font-mono font-semibold text-indigo-700 dark:text-indigo-400 whitespace-nowrap">
+                                      {stat.tripCount}
                                     </td>
                                     <td className="py-2.5 px-2 sm:px-2.5 text-center font-mono font-medium text-gray-700 dark:text-zinc-300 whitespace-nowrap">
                                       {stat.totalKm.toLocaleString('en-IN')}
@@ -1706,6 +1721,45 @@ export function DriverManager() {
                                           </div>
                                         );
                                       })()}
+                                    </td>
+                                    <td className="py-2 px-1.5 sm:px-2 text-center whitespace-nowrap">
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          const isSame =
+                                            activeMonthMenu?.driver.id === driver.id &&
+                                            activeMonthMenu?.monthKey === stat.monthKey;
+                                          if (isSame) {
+                                            setActiveMonthMenu(null);
+                                            return;
+                                          }
+                                          const rect = e.currentTarget.getBoundingClientRect();
+                                          const menuH = 190;
+                                          const spaceBelow = window.innerHeight - rect.bottom;
+                                          const top =
+                                            spaceBelow < menuH
+                                              ? Math.max(8, rect.top - menuH)
+                                              : rect.bottom + 4;
+                                          setActiveMonthMenu({
+                                            driver,
+                                            monthKey: stat.monthKey,
+                                            monthLabel: stat.monthLabel,
+                                            netSalary,
+                                            anchorTop: top,
+                                            anchorRight: Math.max(8, window.innerWidth - rect.right),
+                                          });
+                                        }}
+                                        title="Month Options"
+                                        className={`p-1 rounded-md transition-colors cursor-pointer inline-flex items-center justify-center ${
+                                          activeMonthMenu?.driver.id === driver.id &&
+                                          activeMonthMenu?.monthKey === stat.monthKey
+                                            ? 'bg-blue-600 text-white shadow-sm'
+                                            : 'text-gray-400 hover:text-gray-700 dark:hover:text-zinc-200 hover:bg-gray-200/70 dark:hover:bg-zinc-700/60'
+                                        }`}
+                                      >
+                                        <MoreVertical className="w-3.5 h-3.5" />
+                                      </button>
                                     </td>
                                   </tr>
                                 );
@@ -2622,6 +2676,103 @@ export function DriverManager() {
           </div>
         )}
       </div>
+
+      {/* =========================================================================
+          PER-MONTH ROW 3-DOT ACTION MENU
+      ========================================================================= */}
+      {activeMonthMenu && (
+        <>
+          <div
+            className="fixed inset-0 z-[70]"
+            onClick={() => setActiveMonthMenu(null)}
+          />
+          <div
+            style={{
+              position: 'fixed',
+              top: `${activeMonthMenu.anchorTop}px`,
+              right: `${activeMonthMenu.anchorRight}px`,
+            }}
+            className="w-52 bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-xl shadow-2xl z-[75] p-1.5 space-y-0.5 text-xs animate-in fade-in-50 zoom-in-95 duration-100"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-2.5 py-1.5 border-b border-gray-100 dark:border-zinc-800 mb-1">
+              <span className="font-bold text-gray-800 dark:text-zinc-200 block truncate">
+                {activeMonthMenu.driver.name}
+              </span>
+              <span className="text-[10px] text-gray-400 dark:text-zinc-500 font-mono">
+                {activeMonthMenu.monthLabel}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                const { driver, monthKey, monthLabel, netSalary } = activeMonthMenu;
+                setActiveMonthMenu(null);
+                openSalaryPaymentModal(driver, monthKey, monthLabel, netSalary);
+              }}
+              className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 transition-colors cursor-pointer text-left"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {salaryPayments[`${activeMonthMenu.driver.id}::${activeMonthMenu.monthKey}`]?.status === 'paid'
+                  ? 'Edit Paid Amount / Date'
+                  : 'Mark Salary as Paid'}
+              </span>
+            </button>
+
+            {salaryPayments[`${activeMonthMenu.driver.id}::${activeMonthMenu.monthKey}`]?.status === 'paid' && (
+              <button
+                type="button"
+                onClick={() => {
+                  const { driver, monthKey } = activeMonthMenu;
+                  setActiveMonthMenu(null);
+                  handleMarkSalaryPending(driver.id, monthKey);
+                }}
+                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg font-semibold text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 transition-colors cursor-pointer text-left"
+              >
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+                <span>Mark as Unpaid (Pending)</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                const { driver, monthKey } = activeMonthMenu;
+                setActiveMonthMenu(null);
+                handleOpenQuickAdvance(driver);
+                setAdvanceMonthKey(monthKey);
+              }}
+              className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg font-semibold text-gray-700 dark:text-zinc-200 hover:bg-amber-50 dark:hover:bg-amber-950/40 hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer text-left"
+            >
+              <Wallet className="w-3.5 h-3.5 shrink-0" />
+              <span>Add / Edit Advance (₹)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                const { driver, monthKey } = activeMonthMenu;
+                setActiveMonthMenu(null);
+                handleOpenDriverStatement(driver);
+                const [yStr, mStr] = monthKey.split('-');
+                const y = parseInt(yStr, 10);
+                const m = parseInt(mStr, 10);
+                if (!Number.isNaN(y) && !Number.isNaN(m)) {
+                  const lastDay = new Date(y, m, 0).getDate();
+                  setStatementFromDate(`01-${String(m).padStart(2, '0')}-${y}`);
+                  setStatementToDate(`${String(lastDay).padStart(2, '0')}-${String(m).padStart(2, '0')}-${y}`);
+                }
+              }}
+              className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg font-semibold text-indigo-700 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition-colors cursor-pointer text-left"
+            >
+              <Printer className="w-3.5 h-3.5 shrink-0" />
+              <span>Export Month Trips (PDF)</span>
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 }
