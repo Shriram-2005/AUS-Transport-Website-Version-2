@@ -526,9 +526,11 @@ export function InvoiceManager() {
     }
     setCurrentBill((prev) => ({
       ...prev,
-      trips: prev.trips.map((t) =>
-        t.manualRateEnabled ? t : { ...t, rate: parsed }
-      ),
+      trips: prev.trips.map((t) => ({
+        ...t,
+        rate: parsed,
+        manualRateEnabled: false,
+      })),
     }));
     setDefaultRateSavedFeedback(true);
     setTimeout(() => setDefaultRateSavedFeedback(false), 2000);
@@ -6625,10 +6627,10 @@ export function InvoiceManager() {
                               })),
                             }));
                           }}
-                          title="Apply this rate to all trips in this bill only"
+                          title="Apply this rate to all trips in this invoice only"
                           className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
                         >
-                          Apply to This Bill
+                          Apply to This Invoice
                         </button>
                         <button
                           type="button"
@@ -6637,7 +6639,7 @@ export function InvoiceManager() {
                             if (!Number.isFinite(parsed) || parsed < 0) return;
                             setConfirmUpcomingRateOpen(true);
                           }}
-                          title="Apply and save this rate for all upcoming new bills"
+                          title="Apply to this invoice and save for all upcoming new invoices"
                           className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold shadow-xs transition-colors cursor-pointer ${
                             defaultRateSavedFeedback
                               ? 'bg-emerald-600 text-white'
@@ -6647,12 +6649,12 @@ export function InvoiceManager() {
                           {defaultRateSavedFeedback ? (
                             <>
                               <Check className="w-3.5 h-3.5" />
-                              <span>Saved for Upcoming Bills</span>
+                              <span>Saved for Upcoming Invoices</span>
                             </>
                           ) : (
                             <>
                               <Save className="w-3.5 h-3.5" />
-                              <span>Apply to Upcoming Bills</span>
+                              <span>Apply to This &amp; Upcoming Invoices</span>
                             </>
                           )}
                         </button>
@@ -8711,23 +8713,23 @@ export function InvoiceManager() {
               </div>
               <div>
                 <h3 className="text-base font-bold text-gray-900 dark:text-zinc-100">
-                  Apply Rate to Upcoming Bills?
+                  Apply Rate to This &amp; Upcoming Invoices?
                 </h3>
                 <p className="text-xs text-gray-500 dark:text-zinc-400">
-                  Confirm new default trip rate
+                  Confirm rate for this invoice and future invoices
                 </p>
               </div>
             </div>
 
             <div className="p-3.5 rounded-xl bg-gray-50 dark:bg-zinc-800/70 border border-gray-200 dark:border-zinc-700/80 space-y-1.5 text-xs">
               <div className="flex items-center justify-between">
-                <span className="font-semibold text-gray-500 dark:text-zinc-400">New Upcoming Rate</span>
+                <span className="font-semibold text-gray-500 dark:text-zinc-400">New Trip Rate</span>
                 <span className="font-mono font-black text-emerald-700 dark:text-emerald-400 text-sm">
                   ₹ {parseFloat(globalRateInput || '0').toFixed(2)} / KM
                 </span>
               </div>
               <p className="text-[11px] text-gray-500 dark:text-zinc-400 leading-relaxed pt-1 border-t border-gray-200/70 dark:border-zinc-700/60">
-                This rate will be applied to this bill and automatically used for all upcoming new bills. Existing saved invoices will not be changed.
+                This rate will be applied to all trips in this invoice and automatically used for all upcoming new invoices. Previously saved invoices will not be changed.
               </p>
             </div>
 
@@ -8747,7 +8749,7 @@ export function InvoiceManager() {
                 }}
                 className="px-4 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-xs cursor-pointer"
               >
-                Confirm &amp; Apply to Upcoming Bills
+                Confirm &amp; Apply
               </button>
             </div>
           </div>
