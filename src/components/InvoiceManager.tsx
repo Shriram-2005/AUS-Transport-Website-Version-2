@@ -6580,16 +6580,16 @@ export function InvoiceManager() {
                 {isSection2Open && canOpenSection2 && (
                   <div className="mt-4 animate-in fade-in duration-150">
                     {/* Global Bill Rate Control */}
-                    <div className="p-3 rounded-xl bg-blue-50/50 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-900/50 mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                      <div>
+                    <div className="p-3 rounded-xl bg-blue-50/50 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-900/50 mb-4 flex flex-col gap-2.5 min-w-0">
+                      <div className="min-w-0">
                         <div className="text-xs font-bold text-blue-900 dark:text-blue-200">
                           Global Trip Rate (₹/KM)
                         </div>
-                        <div className="text-[11px] text-gray-500 dark:text-zinc-400">
+                        <div className="text-[11px] text-gray-500 dark:text-zinc-400 leading-relaxed">
                           Applies to all trips in this bill unless Manual Rate is enabled for a trip
                         </div>
                       </div>
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-2">
                         <input
                           type="number"
                           step="0.01"
