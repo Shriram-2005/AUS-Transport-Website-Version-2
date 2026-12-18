@@ -7069,8 +7069,75 @@ export function InvoiceManager() {
                     </div>
                   </div>
 
-                  {/* Running KM, Rate, and Amount in Dynamic Responsive Grid */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 min-w-0">
+                  {/* Rate (₹/KM) in its own full-width row */}
+                  <div className="form-group mb-0 min-w-0">
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <label className="text-xs font-semibold text-gray-700 dark:text-zinc-300">
+                        Rate (₹/KM)
+                      </label>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span
+                          className={`text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded ${
+                            activeTrip.manualRateEnabled
+                              ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300'
+                              : 'bg-gray-100 text-gray-400 dark:bg-zinc-800 dark:text-zinc-500'
+                          }`}
+                        >
+                          {activeTrip.manualRateEnabled ? 'Manual' : 'Global'}
+                        </span>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={Boolean(activeTrip.manualRateEnabled)}
+                          onClick={() => {
+                            const nextManual = !Boolean(activeTrip.manualRateEnabled);
+                            setCurrentBill((prev) => ({
+                              ...prev,
+                              trips: prev.trips.map((t) =>
+                                t.id === activeTrip.id
+                                  ? {
+                                      ...t,
+                                      manualRateEnabled: nextManual,
+                                      rate: nextManual ? t.rate : (parseFloat(globalRateInput) || t.rate),
+                                    }
+                                  : t
+                              ),
+                            }));
+                          }}
+                          title="Toggle Manual Rate Override for this trip"
+                          className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none select-none ${
+                            activeTrip.manualRateEnabled
+                              ? 'bg-blue-600 dark:bg-blue-500'
+                              : 'bg-gray-300 dark:bg-zinc-700'
+                          }`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
+                              activeTrip.manualRateEnabled ? 'translate-x-4' : 'translate-x-0'
+                            }`}
+                          />
+                        </button>
+                      </div>
+                    </div>
+                    <input
+                      type="number"
+                      step="0.01"
+                      placeholder="20.27"
+                      value={activeTrip.rate}
+                      disabled={!activeTrip.manualRateEnabled}
+                      onWheel={(e) => e.currentTarget.blur()}
+                      onChange={(e) => updateActiveTripField('rate', e.target.value)}
+                      className={`w-full px-3.5 py-2.5 rounded-xl border font-mono text-sm font-semibold shadow-xs transition-all ${
+                        activeTrip.manualRateEnabled
+                          ? 'border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-900 dark:text-zinc-100 hover:border-gray-400 dark:hover:border-zinc-600 focus:outline-none focus:border-blue-600 dark:focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10'
+                          : 'border-dashed border-gray-300 dark:border-zinc-800 bg-gray-50/80 dark:bg-zinc-900/40 text-gray-600 dark:text-zinc-400 cursor-not-allowed select-none'
+                      }`}
+                    />
+                  </div>
+
+                  {/* Running KM and Amount in 2-Column Row */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
                     <div className="form-group mb-0">
                       <div className="flex items-center justify-between mb-1.5">
                         <label className="text-xs font-semibold text-gray-700 dark:text-zinc-300">
@@ -7083,72 +7150,6 @@ export function InvoiceManager() {
                         value={activeRunningKm}
                         readOnly
                         className="w-full px-3.5 py-2.5 rounded-xl border border-dashed border-gray-300 dark:border-zinc-800 bg-gray-50/80 dark:bg-zinc-900/40 text-gray-700 dark:text-zinc-300 font-mono text-sm font-bold shadow-xs cursor-not-allowed select-none"
-                      />
-                    </div>
-
-                    <div className="form-group mb-0">
-                      <div className="flex items-center justify-between gap-2 mb-1.5">
-                        <label className="text-xs font-semibold text-gray-700 dark:text-zinc-300">
-                          Rate (₹/KM)
-                        </label>
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className={`text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded ${
-                              activeTrip.manualRateEnabled
-                                ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300'
-                                : 'bg-gray-100 text-gray-400 dark:bg-zinc-800 dark:text-zinc-500'
-                            }`}
-                          >
-                            {activeTrip.manualRateEnabled ? 'Manual' : 'Global'}
-                          </span>
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={Boolean(activeTrip.manualRateEnabled)}
-                            onClick={() => {
-                              const nextManual = !Boolean(activeTrip.manualRateEnabled);
-                              setCurrentBill((prev) => ({
-                                ...prev,
-                                trips: prev.trips.map((t) =>
-                                  t.id === activeTrip.id
-                                    ? {
-                                        ...t,
-                                        manualRateEnabled: nextManual,
-                                        rate: nextManual ? t.rate : (parseFloat(globalRateInput) || t.rate),
-                                      }
-                                    : t
-                                ),
-                              }));
-                            }}
-                            title="Toggle Manual Rate Override for this trip"
-                            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none select-none ${
-                              activeTrip.manualRateEnabled
-                                ? 'bg-blue-600 dark:bg-blue-500'
-                                : 'bg-gray-300 dark:bg-zinc-700'
-                            }`}
-                          >
-                            <span
-                              aria-hidden="true"
-                              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
-                                activeTrip.manualRateEnabled ? 'translate-x-4' : 'translate-x-0'
-                              }`}
-                            />
-                          </button>
-                        </div>
-                      </div>
-                      <input
-                        type="number"
-                        step="0.01"
-                        placeholder="20.27"
-                        value={activeTrip.rate}
-                        disabled={!activeTrip.manualRateEnabled}
-                        onWheel={(e) => e.currentTarget.blur()}
-                        onChange={(e) => updateActiveTripField('rate', e.target.value)}
-                        className={`w-full px-3.5 py-2.5 rounded-xl border font-mono text-sm font-semibold shadow-xs transition-all ${
-                          activeTrip.manualRateEnabled
-                            ? 'border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-900 dark:text-zinc-100 hover:border-gray-400 dark:hover:border-zinc-600 focus:outline-none focus:border-blue-600 dark:focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10'
-                            : 'border-dashed border-gray-300 dark:border-zinc-800 bg-gray-50/80 dark:bg-zinc-900/40 text-gray-600 dark:text-zinc-400 cursor-not-allowed select-none'
-                        }`}
                       />
                     </div>
 
