@@ -1642,13 +1642,14 @@ export function DriverManager() {
                               <th className="py-2.5 px-2 sm:px-2.5 text-right font-semibold">Advance</th>
                               <th className="py-2.5 px-2 sm:px-2.5 text-right font-semibold">Net Pay</th>
                               <th className="py-2.5 px-2 sm:px-2.5 text-right font-semibold">Paying</th>
+                              <th className="py-2.5 px-2 sm:px-2.5 text-center font-semibold">Status</th>
                               <th className="py-2.5 px-1.5 sm:px-2 text-center font-semibold w-8">Act</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-gray-100 dark:divide-zinc-800/60">
                             {mergedStats.length === 0 ? (
                               <tr>
-                                <td colSpan={8} className="py-3 px-3.5 text-center text-[11px] text-gray-400 dark:text-zinc-500 italic">
+                                <td colSpan={9} className="py-3 px-3.5 text-center text-[11px] text-gray-400 dark:text-zinc-500 italic">
                                   No trips recorded for this driver yet
                                 </td>
                               </tr>
@@ -1721,6 +1722,17 @@ export function DriverManager() {
                                           </div>
                                         );
                                       })()}
+                                    </td>
+                                    <td className="py-2.5 px-2 sm:px-2.5 text-center whitespace-nowrap">
+                                      {salaryPayments[`${driver.id}::${stat.monthKey}`]?.status === 'paid' ? (
+                                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900">
+                                          Paid
+                                        </span>
+                                      ) : (
+                                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300 border border-rose-200 dark:border-rose-900/70">
+                                          Unpaid
+                                        </span>
+                                      )}
                                     </td>
                                     <td className="py-2 px-1.5 sm:px-2 text-center whitespace-nowrap">
                                       <button

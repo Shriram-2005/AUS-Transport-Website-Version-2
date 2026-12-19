@@ -1790,13 +1790,14 @@ export function FuelManager() {
                           <th className="py-2 sm:py-2.5 px-2 sm:px-2.5 text-center font-semibold bg-gray-100 dark:bg-zinc-800 border-b border-gray-200/80 dark:border-zinc-700 whitespace-nowrap">Fuel</th>
                           <th className="py-2 sm:py-2.5 px-2 sm:px-3 text-right font-semibold bg-gray-100 dark:bg-zinc-800 border-b border-gray-200/80 dark:border-zinc-700 whitespace-nowrap">Liters</th>
                           <th className="py-2 sm:py-2.5 px-2 sm:px-3 text-right font-semibold bg-gray-100 dark:bg-zinc-800 border-b border-gray-200/80 dark:border-zinc-700 whitespace-nowrap">Total (Rs)</th>
+                          <th className="py-2 sm:py-2.5 px-2 sm:px-2.5 text-center font-semibold bg-gray-100 dark:bg-zinc-800 border-b border-gray-200/80 dark:border-zinc-700 whitespace-nowrap">Status</th>
                           <th className="py-2 sm:py-2.5 px-1 sm:px-2 text-center font-semibold w-7 sm:w-10 bg-gray-100 dark:bg-zinc-800 border-b border-gray-200/80 dark:border-zinc-700 whitespace-nowrap">Act</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-100 dark:divide-zinc-800/60">
                         {vehicleEntries.length === 0 ? (
                           <tr>
-                            <td colSpan={6} className="py-3 px-3 text-center text-xs text-gray-400 dark:text-zinc-500 italic">
+                            <td colSpan={7} className="py-3 px-3 text-center text-xs text-gray-400 dark:text-zinc-500 italic">
                               No fuel entries recorded yet
                             </td>
                           </tr>
@@ -1832,22 +1833,26 @@ export function FuelManager() {
                                 <div>Rs.{Math.round(entry.totalAmount).toLocaleString('en-IN')}</div>
                                 {(() => {
                                   const pay = fuelPayments[entry.id];
-                                  if (pay?.status !== 'paid') return null;
-                                  const paidAmt =
-                                    typeof pay.receivedAmount === 'number'
-                                      ? pay.receivedAmount
-                                      : entry.totalAmount;
+                                  if (pay?.status !== 'paid' || pay.amountMode !== 'different' || typeof pay.receivedAmount !== 'number') {
+                                    return null;
+                                  }
                                   return (
-                                    <span className="mt-0.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900">
-                                      <CheckCircle2 className="w-2.5 h-2.5" />
-                                      <span>
-                                        {pay.amountMode === 'different'
-                                          ? `Paid Rs.${Math.round(paidAmt).toLocaleString('en-IN')}`
-                                          : 'Paid'}
-                                      </span>
-                                    </span>
+                                    <div className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
+                                      Paid Rs.{Math.round(pay.receivedAmount).toLocaleString('en-IN')}
+                                    </div>
                                   );
                                 })()}
+                              </td>
+                              <td className="py-2 sm:py-2.5 px-2 sm:px-2.5 text-center whitespace-nowrap">
+                                {fuelPayments[entry.id]?.status === 'paid' ? (
+                                  <span className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900">
+                                    Paid
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300 border border-rose-200 dark:border-rose-900/70">
+                                    Unpaid
+                                  </span>
+                                )}
                               </td>
                               <td className="py-1.5 sm:py-2 px-1 sm:px-2 text-center">
                                 <button
