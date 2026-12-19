@@ -21,7 +21,13 @@ import {
   ChevronRight,
   ArrowUp,
   ArrowDown,
+  Printer,
+  User,
+  CheckCircle2,
 } from 'lucide-react';
+import { CustomDatePicker } from './CustomDatePicker';
+import { StyledSelectDropdown } from './StyledSelectDropdown';
+import { parseDateToTimestamp } from '@/lib/profitAndLoss';
 import { createClient } from '@/lib/supabase/client';
 import {
   Vehicle,
@@ -73,6 +79,21 @@ export function VehicleManager() {
   const [formVehicleNumber, setFormVehicleNumber] = useState('');
   const [formCurrentKm, setFormCurrentKm] = useState<string>('');
   const [quickKmValue, setQuickKmValue] = useState<string>('');
+
+  // Cost records for comprehensive Vehicle Export (PDF)
+  const [fuelRecords, setFuelRecords] = useState<Array<{ vehicleNumber: string; date: string; liters: number; totalAmount: number }>>([]);
+  const [maintRecords, setMaintRecords] = useState<Array<{ vehicleNumber: string; date: string; totalAmount: number }>>([]);
+  const [expenseRecords, setExpenseRecords] = useState<Array<{ vehicleNumber: string; date: string; totalAmount: number }>>([]);
+
+  // Vehicle Statement Export Modal state
+  const [exportVehicleTarget, setExportVehicleTarget] = useState<string | null>(null);
+  const [exportMonthSelect, setExportMonthSelect] = useState<string>('all');
+  const [exportFromDate, setExportFromDate] = useState<string>('');
+  const [exportToDate, setExportToDate] = useState<string>('');
+  const [exportDriverFilter, setExportDriverFilter] = useState<string>('all');
+  const [exportStatusFilter, setExportStatusFilter] = useState<'all' | 'paid' | 'unpaid'>('all');
+  const [exportIncludeCosts, setExportIncludeCosts] = useState<boolean>(true);
+  const [isPrintingExport, setIsPrintingExport] = useState<boolean>(false);
 
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -173,6 +194,40 @@ export function VehicleManager() {
           };
         });
         setBills(loaded);
+      }
+
+      const [fRes, mRes, eRes] = await Promise.all([
+        supabase.from('fuel_entries').select('vehicle_number, entry_date, liters, total_amount'),
+        supabase.from('maintenance_entries').select('vehicle_number, entry_date, total_amount'),
+        supabase.from('expense_entries').select('vehicle_number, entry_date, total_amount'),
+      ]);
+      if (!fRes.error && fRes.data) {
+        setFuelRecords(
+          fRes.data.map((r: any) => ({
+            vehicleNumber: (r.vehicle_number || '').trim().toUpperCase(),
+            date: r.entry_date || '',
+            liters: Number(r.liters) || 0,
+            totalAmount: Number(r.total_amount) || 0,
+          }))
+        );
+      }
+      if (!mRes.error && mRes.data) {
+        setMaintRecords(
+          mRes.data.map((r: any) => ({
+            vehicleNumber: (r.vehicle_number || '').trim().toUpperCase(),
+            date: r.entry_date || '',
+            totalAmount: Number(r.total_amount) || 0,
+          }))
+        );
+      }
+      if (!eRes.error && eRes.data) {
+        setExpenseRecords(
+          eRes.data.map((r: any) => ({
+            vehicleNumber: (r.vehicle_number || '').trim().toUpperCase(),
+            date: r.entry_date || '',
+            totalAmount: Number(r.total_amount) || 0,
+          }))
+        );
       }
     } catch (err) {
       console.error('Error refreshing vehicles from Supabase:', err);
@@ -506,6 +561,263 @@ export function VehicleManager() {
     }
   };
 
+  const availableExportMonths = useMemo(() => {
+    const map = new Map<string, string>();
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const addDate = (ds?: string) => {
+      const p = (ds || '').split('-');
+      if (p.length !== 3) return;
+      const m = parseInt(p[1], 10);
+      const y = parseInt(p[2], 10);
+      if (Number.isNaN(m) || Number.isNaN(y) || m < 1 || m > 12) return;
+      const key = `${y}-${String(m).padStart(2, '0')}`;
+      if (!map.has(key)) map.set(key, `${monthNames[m - 1]} ${y}`);
+    };
+    bills.forEach((b) => {
+      addDate(b.date);
+      (b.trips || []).forEach((t) => addDate(t.date));
+    });
+    return Array.from(map.entries())
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([value, label]) => ({ value, label }));
+  }, [bills]);
+
+  const exportDriverOptions = useMemo(() => {
+    const set = new Set<string>();
+    bills.forEach((b) => {
+      (b.trips || []).forEach((t) => {
+        const dn = (t.driverName || '').trim();
+        if (dn) set.add(dn);
+      });
+    });
+    return Array.from(set).sort();
+  }, [bills]);
+
+  const handleOpenVehicleExport = useCallback((target: string) => {
+    setExportVehicleTarget(target);
+    setExportMonthSelect('all');
+    setExportFromDate('');
+    setExportToDate('');
+    setExportDriverFilter('all');
+    setExportStatusFilter('all');
+    setExportIncludeCosts(true);
+    setActiveMenuId(null);
+  }, []);
+
+  const handleSelectExportMonth = useCallback((monthVal: string) => {
+    setExportMonthSelect(monthVal);
+    if (monthVal === 'all') {
+      setExportFromDate('');
+      setExportToDate('');
+      return;
+    }
+    const [yStr, mStr] = monthVal.split('-');
+    const y = parseInt(yStr, 10);
+    const m = parseInt(mStr, 10);
+    if (!Number.isNaN(y) && !Number.isNaN(m)) {
+      const lastDay = new Date(y, m, 0).getDate();
+      setExportFromDate(`01-${String(m).padStart(2, '0')}-${y}`);
+      setExportToDate(`${String(lastDay).padStart(2, '0')}-${String(m).padStart(2, '0')}-${y}`);
+    }
+  }, []);
+
+  const exportFilteredTrips = useMemo(() => {
+    if (!exportVehicleTarget) return [];
+    const targetUpper = exportVehicleTarget === 'ALL' ? '' : exportVehicleTarget.trim().toUpperCase();
+    const fromTs = exportFromDate ? parseDateToTimestamp(exportFromDate) : 0;
+    const toTs = exportToDate ? parseDateToTimestamp(exportToDate) : Number.MAX_SAFE_INTEGER;
+
+    const rows: Array<{
+      id: string;
+      date: string;
+      ts: number;
+      vehicleNumber: string;
+      billNumber: string | number;
+      dcNo: string;
+      driverName: string;
+      route: string;
+      startingKm: number;
+      closingKm: number;
+      runningKm: number;
+      rate: number;
+      freightAmount: number;
+      tollAmount: number;
+      totalAmount: number;
+      status: 'paid' | 'unpaid';
+    }> = [];
+
+    bills.forEach((b) => {
+      const vReg = (b.vehicleNumber || '').trim().toUpperCase();
+      if (targetUpper && vReg !== targetUpper) return;
+      if (exportStatusFilter !== 'all' && (b.status || 'unpaid') !== exportStatusFilter) return;
+
+      const tripsList = b.visibleTrips ? (b.trips || []).slice(0, b.visibleTrips) : (b.trips || []);
+      tripsList.forEach((t, idx) => {
+        if (t.enabled === false) return;
+        const dName = (t.driverName || '').trim();
+        if (exportDriverFilter !== 'all' && dName !== exportDriverFilter) return;
+        const tDate = t.date || b.date;
+        const ts = parseDateToTimestamp(tDate);
+        if (fromTs && (!ts || ts < fromTs)) return;
+        if (toTs < Number.MAX_SAFE_INTEGER && (!ts || ts > toTs)) return;
+
+        const start = Number(t.startingKm) || 0;
+        const close = Number(t.closingKm) || 0;
+        const runKm = Math.max(0, close - start);
+        const rate = Number(t.rate) || 0;
+        const freight = runKm * rate;
+        const toll = t.tollEnabled ? Number(t.tollAmount) || 0 : 0;
+
+        rows.push({
+          id: `${b.billNumber}-${t.id || idx}`,
+          date: tDate,
+          ts,
+          vehicleNumber: vReg || '-',
+          billNumber: b.billNumber,
+          dcNo: String(t.dcNo || '-'),
+          driverName: dName || '-',
+          route: t.route || t.particulars || '-',
+          startingKm: start,
+          closingKm: close,
+          runningKm: runKm,
+          rate,
+          freightAmount: freight,
+          tollAmount: toll,
+          totalAmount: freight + toll,
+          status: b.status || 'unpaid',
+        });
+      });
+    });
+
+    return rows.sort((a, b) => a.ts - b.ts);
+  }, [exportVehicleTarget, bills, exportFromDate, exportToDate, exportDriverFilter, exportStatusFilter]);
+
+  const exportSummary = useMemo(() => {
+    const totalKm = exportFilteredTrips.reduce((s, r) => s + r.runningKm, 0);
+    const totalFreight = exportFilteredTrips.reduce((s, r) => s + r.freightAmount, 0);
+    const totalToll = exportFilteredTrips.reduce((s, r) => s + r.tollAmount, 0);
+    const totalRevenue = totalFreight + totalToll;
+
+    let fuelCost = 0;
+    let fuelLiters = 0;
+    let maintCost = 0;
+    let expenseCost = 0;
+
+    if (exportVehicleTarget && exportIncludeCosts) {
+      const targetUpper = exportVehicleTarget === 'ALL' ? '' : exportVehicleTarget.trim().toUpperCase();
+      const fromTs = exportFromDate ? parseDateToTimestamp(exportFromDate) : 0;
+      const toTs = exportToDate ? parseDateToTimestamp(exportToDate) : Number.MAX_SAFE_INTEGER;
+      const inRange = (vNum: string, ds: string) => {
+        if (targetUpper && vNum !== targetUpper) return false;
+        const ts = parseDateToTimestamp(ds);
+        if (fromTs && (!ts || ts < fromTs)) return false;
+        if (toTs < Number.MAX_SAFE_INTEGER && (!ts || ts > toTs)) return false;
+        return true;
+      };
+      fuelRecords.forEach((f) => {
+        if (inRange(f.vehicleNumber, f.date)) {
+          fuelCost += f.totalAmount;
+          fuelLiters += f.liters;
+        }
+      });
+      maintRecords.forEach((m) => {
+        if (inRange(m.vehicleNumber, m.date)) maintCost += m.totalAmount;
+      });
+      expenseRecords.forEach((e) => {
+        if (inRange(e.vehicleNumber, e.date)) expenseCost += e.totalAmount;
+      });
+    }
+
+    const totalCosts = fuelCost + maintCost + expenseCost;
+    const netProfit = totalRevenue - totalCosts;
+
+    return {
+      tripCount: exportFilteredTrips.length,
+      totalKm,
+      totalFreight,
+      totalToll,
+      totalRevenue,
+      fuelCost,
+      fuelLiters,
+      maintCost,
+      expenseCost,
+      totalCosts,
+      netProfit,
+    };
+  }, [exportFilteredTrips, exportVehicleTarget, exportIncludeCosts, exportFromDate, exportToDate, fuelRecords, maintRecords, expenseRecords]);
+
+  const handlePrintVehicleStatement = useCallback(() => {
+    if (!exportVehicleTarget) return;
+    setIsPrintingExport(true);
+    const printEl = document.getElementById('aus_vehicle_statement_print_root');
+    if (!printEl) {
+      setIsPrintingExport(false);
+      return;
+    }
+
+    let printFrame = document.getElementById('aus_vehicle_print_frame') as HTMLIFrameElement | null;
+    if (printFrame) printFrame.remove();
+
+    printFrame = document.createElement('iframe');
+    printFrame.id = 'aus_vehicle_print_frame';
+    printFrame.style.position = 'fixed';
+    printFrame.style.right = '0';
+    printFrame.style.bottom = '0';
+    printFrame.style.width = '0';
+    printFrame.style.height = '0';
+    printFrame.style.border = 'none';
+    printFrame.style.visibility = 'hidden';
+    document.body.appendChild(printFrame);
+
+    const frameDoc = printFrame.contentWindow?.document;
+    if (!frameDoc) {
+      setIsPrintingExport(false);
+      window.print();
+      return;
+    }
+
+    frameDoc.open();
+    frameDoc.write(`<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <title>Vehicle Statement - ${exportVehicleTarget === 'ALL' ? 'All Vehicles' : exportVehicleTarget}</title>
+    <style>
+      @page { size: A4 portrait; margin: 12mm 10mm; }
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #111827; background: #fff; line-height: 1.4; font-size: 11px; }
+      .statement-container { width: 100%; }
+      .header-title { text-align: center; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 12px; }
+      .company-name { font-size: 18px; font-weight: 800; letter-spacing: 0.5px; text-transform: uppercase; }
+      .report-title { font-size: 13px; font-weight: 700; color: #374151; margin-top: 2px; }
+      .meta-grid { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; background: #f9fafb; border: 1px solid #e5e7eb; padding: 8px 12px; border-radius: 6px; margin-bottom: 14px; font-size: 11px; }
+      .meta-item { display: flex; flex-direction: column; }
+      .meta-label { font-size: 9px; text-transform: uppercase; color: #6b7280; font-weight: 700; letter-spacing: 0.5px; }
+      .meta-value { font-size: 12px; font-weight: 700; color: #111827; font-family: monospace; }
+      table { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+      th { background: #f3f4f6; border: 1px solid #000; padding: 6px 6px; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; text-align: left; }
+      td { border: 1px solid #d1d5db; padding: 5px 6px; font-size: 10px; }
+      .text-center { text-align: center; }
+      .text-right { text-align: right; }
+      .font-mono { font-family: monospace; }
+      .font-bold { font-weight: 700; }
+      .totals-row td { border-top: 2px solid #000; border-bottom: 2px solid #000; font-weight: 800; background: #f9fafb; font-size: 11px; }
+      .summary-box { margin-top: 10px; padding: 8px 12px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 6px; font-size: 11px; line-height: 1.6; }
+      .signature-row { display: flex; justify-content: space-between; margin-top: 45px; padding-top: 8px; }
+      .signature-line { border-top: 1px dashed #4b5563; width: 180px; text-align: center; font-size: 10px; font-weight: 600; color: #4b5563; padding-top: 4px; }
+    </style>
+  </head>
+  <body>${printEl.innerHTML}</body>
+</html>`);
+    frameDoc.close();
+
+    setTimeout(() => {
+      printFrame?.contentWindow?.focus();
+      printFrame?.contentWindow?.print();
+      setIsPrintingExport(false);
+    }, 250);
+  }, [exportVehicleTarget]);
+
   if (isLoading) {
     return <LoadingSpinner label="Loading vehicles..." fullScreen />;
   }
@@ -513,10 +825,10 @@ export function VehicleManager() {
   return (
     <div className="space-y-6">
       {/* Top Header: Matching Fuel, Maintenance, and Expense Managers */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-gray-200 dark:border-zinc-800">
-        <div>
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-2 border-b border-gray-200 dark:border-zinc-800">
+        <div className="min-w-0">
           <h2 className="text-[clamp(1.15rem,2.2vw,1.5rem)] font-extrabold text-gray-900 dark:text-zinc-100 tracking-tight flex items-center gap-2.5">
-            <Truck className="w-6 h-6 text-blue-600 dark:text-blue-400" />
+            <Truck className="w-6 h-6 text-blue-600 dark:text-blue-400 shrink-0" />
             <span>Vehicles Management</span>
           </h2>
           <p className="text-sm text-gray-500 dark:text-zinc-400 mt-1">
@@ -524,13 +836,13 @@ export function VehicleManager() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 shrink-0">
           {/* Reorder Cards Toggle Button */}
           <button
             type="button"
             onClick={() => setIsReorderMode((prev) => !prev)}
             title="Toggle vehicle card reordering"
-            className={`inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer shrink-0 ${
+            className={`inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer shrink-0 whitespace-nowrap ${
               isReorderMode
                 ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-700 shadow-xs'
                 : 'bg-white dark:bg-zinc-900 text-gray-700 dark:text-zinc-300 border-gray-300 dark:border-zinc-700 hover:bg-gray-50 dark:hover:bg-zinc-800'
@@ -546,7 +858,7 @@ export function VehicleManager() {
               type="button"
               onClick={handleResetCardOrder}
               title="Reset to default registration order"
-              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-semibold text-gray-500 hover:text-red-600 hover:bg-red-50 dark:text-zinc-400 dark:hover:text-red-400 dark:hover:bg-red-950/40 border border-transparent transition-all cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-semibold text-gray-500 hover:text-red-600 hover:bg-red-50 dark:text-zinc-400 dark:hover:text-red-400 dark:hover:bg-red-950/40 border border-transparent transition-all cursor-pointer shrink-0 whitespace-nowrap"
             >
               <RotateCcw className="w-3 h-3" />
               <span>Reset</span>
@@ -554,11 +866,11 @@ export function VehicleManager() {
           )}
 
           {/* Search Box */}
-          <div className="relative w-full sm:w-60">
+          <div className="relative w-full sm:w-44 xl:w-52">
             <Search className="w-4 h-4 text-gray-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Search vehicle number..."
+              placeholder="Search vehicle..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-gray-300 dark:border-zinc-700 bg-gray-50/50 dark:bg-zinc-800/50 text-gray-900 dark:text-zinc-100 text-xs sm:text-sm font-medium focus:outline-none focus:border-blue-600 dark:focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 transition-all"
@@ -574,11 +886,21 @@ export function VehicleManager() {
             )}
           </div>
 
+          {/* Export Vehicle Statement Button */}
+          <button
+            type="button"
+            onClick={() => handleOpenVehicleExport('ALL')}
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50/70 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 text-xs sm:text-sm font-semibold shadow-2xs transition-all cursor-pointer shrink-0 whitespace-nowrap"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Export Statement (PDF)</span>
+          </button>
+
           {/* Add Vehicle Button */}
           <button
             type="button"
             onClick={handleOpenAddModal}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold shadow-xs transition-all cursor-pointer shrink-0"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold shadow-xs transition-all cursor-pointer shrink-0 whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
             <span>Add Vehicle</span>
@@ -791,6 +1113,16 @@ export function VehicleManager() {
                           >
                             <Gauge className="w-3.5 h-3.5" />
                             <span>Update Current KM</span>
+                          </button>
+
+                          {/* Export Vehicle Statement Option */}
+                          <button
+                            type="button"
+                            onClick={() => handleOpenVehicleExport(vehicle.registrationNumber)}
+                            className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-indigo-700 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 rounded-lg transition-colors cursor-pointer text-left"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                            <span>Export Statement (PDF)</span>
                           </button>
 
                           {/* Sync Max Closing KM across all Invoices */}
@@ -1198,6 +1530,382 @@ export function VehicleManager() {
           </div>
         </div>
       )}
+      {/* =========================================================================
+          VEHICLE STATEMENT EXPORT MODAL (MONTH / CUSTOM DATE / FILTERS)
+      ========================================================================= */}
+      {exportVehicleTarget && (
+        <div className="fixed inset-0 !m-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-[85] p-4 animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-2xl max-w-lg w-full shadow-2xl p-6 relative space-y-4 max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-gray-200 dark:border-zinc-800">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-900 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
+                  <Printer className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-gray-900 dark:text-zinc-100">
+                    Export Vehicle Statement
+                  </h3>
+                  <p className="text-xs text-gray-500 dark:text-zinc-400">
+                    Select month, custom date range, and filters to export A4 PDF
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setExportVehicleTarget(null)}
+                className="text-gray-400 hover:text-gray-600 dark:hover:text-zinc-300 p-1.5 rounded-lg cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              {/* Vehicle Scope & Month Picker */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-gray-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5 block">
+                    Vehicle
+                  </label>
+                  <StyledSelectDropdown
+                    title="Select Vehicle"
+                    value={exportVehicleTarget}
+                    defaultValue="ALL"
+                    onChange={setExportVehicleTarget}
+                    icon={<Truck className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />}
+                    buttonClassName="w-full justify-between"
+                    options={[
+                      { value: 'ALL', label: `All Vehicles (${vehicles.length})` },
+                      ...vehicles.map((v) => ({ value: v.registrationNumber, label: v.registrationNumber })),
+                    ]}
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-gray-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5 block">
+                    Select Month
+                  </label>
+                  <StyledSelectDropdown
+                    title="Select Month"
+                    value={exportMonthSelect}
+                    defaultValue="all"
+                    onChange={handleSelectExportMonth}
+                    icon={<Calendar className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />}
+                    buttonClassName="w-full justify-between"
+                    options={[
+                      { value: 'all', label: 'All Months / Custom' },
+                      ...availableExportMonths,
+                    ]}
+                  />
+                </div>
+              </div>
+
+              {/* Quick Date Presets */}
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-gray-500 dark:text-zinc-400">Preset:</span>
+                <button
+                  type="button"
+                  onClick={() => handleSelectExportMonth('all')}
+                  className="px-3 py-1 rounded-lg text-xs font-semibold bg-gray-100 dark:bg-zinc-800 hover:bg-gray-200 dark:hover:bg-zinc-700 text-gray-700 dark:text-zinc-300 cursor-pointer"
+                >
+                  All Dates
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const d = new Date();
+                    const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+                    handleSelectExportMonth(ym);
+                  }}
+                  className="px-3 py-1 rounded-lg text-xs font-semibold bg-gray-100 dark:bg-zinc-800 hover:bg-gray-200 dark:hover:bg-zinc-700 text-gray-700 dark:text-zinc-300 cursor-pointer"
+                >
+                  This Month
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const d = new Date();
+                    const lm = new Date(d.getFullYear(), d.getMonth() - 1, 1);
+                    const ym = `${lm.getFullYear()}-${String(lm.getMonth() + 1).padStart(2, '0')}`;
+                    handleSelectExportMonth(ym);
+                  }}
+                  className="px-3 py-1 rounded-lg text-xs font-semibold bg-gray-100 dark:bg-zinc-800 hover:bg-gray-200 dark:hover:bg-zinc-700 text-gray-700 dark:text-zinc-300 cursor-pointer"
+                >
+                  Last Month
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const d = new Date();
+                    const past = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 14);
+                    setExportMonthSelect('all');
+                    setExportFromDate(
+                      `${String(past.getDate()).padStart(2, '0')}-${String(past.getMonth() + 1).padStart(2, '0')}-${past.getFullYear()}`
+                    );
+                    setExportToDate(
+                      `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`
+                    );
+                  }}
+                  className="px-3 py-1 rounded-lg text-xs font-semibold bg-gray-100 dark:bg-zinc-800 hover:bg-gray-200 dark:hover:bg-zinc-700 text-gray-700 dark:text-zinc-300 cursor-pointer"
+                >
+                  Last 15 Days
+                </button>
+              </div>
+
+              {/* Custom Date Range Picker */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="text-xs font-bold text-gray-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5 block">
+                    From Date
+                  </label>
+                  <CustomDatePicker
+                    value={exportFromDate}
+                    onChange={(val) => {
+                      setExportMonthSelect('all');
+                      setExportFromDate(val);
+                    }}
+                    placeholder="All dates"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-gray-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5 block">
+                    To Date
+                  </label>
+                  <CustomDatePicker
+                    value={exportToDate}
+                    onChange={(val) => {
+                      setExportMonthSelect('all');
+                      setExportToDate(val);
+                    }}
+                    placeholder="Today"
+                  />
+                </div>
+              </div>
+
+              {/* Additional Filters */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-gray-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5 block">
+                    Driver Filter
+                  </label>
+                  <StyledSelectDropdown
+                    title="Filter Driver"
+                    value={exportDriverFilter}
+                    defaultValue="all"
+                    onChange={setExportDriverFilter}
+                    icon={<User className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />}
+                    buttonClassName="w-full justify-between"
+                    options={[
+                      { value: 'all', label: 'All Drivers' },
+                      ...exportDriverOptions.map((d) => ({ value: d, label: d })),
+                    ]}
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-gray-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5 block">
+                    Payment Status
+                  </label>
+                  <StyledSelectDropdown
+                    title="Filter Payment Status"
+                    value={exportStatusFilter}
+                    defaultValue="all"
+                    onChange={(val) => setExportStatusFilter(val as 'all' | 'paid' | 'unpaid')}
+                    icon={<CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />}
+                    buttonClassName="w-full justify-between"
+                    options={[
+                      { value: 'all', label: 'All Bills' },
+                      { value: 'paid', label: 'Received (Paid)' },
+                      { value: 'unpaid', label: 'Pending (Unpaid)' },
+                    ]}
+                  />
+                </div>
+              </div>
+
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-zinc-300 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={exportIncludeCosts}
+                  onChange={(e) => setExportIncludeCosts(e.target.checked)}
+                  className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                <span>Include Fuel, Maintenance &amp; Expense Profit/Loss Summary</span>
+              </label>
+
+              {/* Live Preview Summary */}
+              <div className="p-4 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/60 space-y-1.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-gray-600 dark:text-zinc-400">Matching Trips:</span>
+                  <span className="font-bold text-gray-900 dark:text-zinc-100">{exportSummary.tripCount}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-gray-600 dark:text-zinc-400">Total Running KM:</span>
+                  <span className="font-mono font-bold text-gray-900 dark:text-zinc-100">
+                    {exportSummary.totalKm.toLocaleString('en-IN')} KM
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-gray-600 dark:text-zinc-400">Total Revenue (Freight + Toll):</span>
+                  <span className="font-mono font-bold text-gray-900 dark:text-zinc-100">
+                    ₹ {Math.round(exportSummary.totalRevenue).toLocaleString('en-IN')}
+                  </span>
+                </div>
+                {exportIncludeCosts && (
+                  <>
+                    <div className="flex items-center justify-between">
+                      <span className="text-gray-600 dark:text-zinc-400">Fuel + Maint + Expenses:</span>
+                      <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
+                        - ₹ {Math.round(exportSummary.totalCosts).toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between pt-1 border-t border-indigo-200/70 dark:border-indigo-800/60">
+                      <span className="font-bold text-gray-700 dark:text-zinc-200">Net Vehicle Profit / Loss:</span>
+                      <span
+                        className={`font-mono font-black text-sm ${
+                          exportSummary.netProfit >= 0
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-rose-600 dark:text-rose-400'
+                        }`}
+                      >
+                        {exportSummary.netProfit >= 0 ? '+' : '-'}₹{' '}
+                        {Math.round(Math.abs(exportSummary.netProfit)).toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-2 border-t border-gray-100 dark:border-zinc-800">
+                <button
+                  type="button"
+                  onClick={() => setExportVehicleTarget(null)}
+                  className="px-4 py-2.5 rounded-xl text-sm font-semibold text-gray-600 dark:text-zinc-300 hover:bg-gray-100 dark:hover:bg-zinc-800 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePrintVehicleStatement}
+                  disabled={exportSummary.tripCount === 0 || isPrintingExport}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>{isPrintingExport ? 'Preparing...' : 'Print / Save PDF'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          HIDDEN PRINTABLE VEHICLE STATEMENT ROOT
+      ========================================================================= */}
+      <div style={{ display: 'none' }}>
+        {exportVehicleTarget && (
+          <div id="aus_vehicle_statement_print_root" className="statement-container">
+            <div className="header-title">
+              <div className="company-name">AUS TRANSPORT</div>
+              <div className="report-title">
+                {exportVehicleTarget === 'ALL'
+                  ? 'COMBINED FLEET VEHICLE TRIP & PERFORMANCE STATEMENT'
+                  : 'VEHICLE TRIP & PERFORMANCE STATEMENT'}
+              </div>
+            </div>
+
+            <div className="meta-grid">
+              <div className="meta-item">
+                <span className="meta-label">Vehicle</span>
+                <span className="meta-value">
+                  {exportVehicleTarget === 'ALL' ? `All Vehicles (${vehicles.length})` : exportVehicleTarget}
+                </span>
+              </div>
+              <div className="meta-item">
+                <span className="meta-label">Period</span>
+                <span className="meta-value">
+                  {exportFromDate || 'Start'} to {exportToDate || 'Current'}
+                </span>
+              </div>
+              <div className="meta-item">
+                <span className="meta-label">Driver / Status</span>
+                <span className="meta-value">
+                  {exportDriverFilter === 'all' ? 'All Drivers' : exportDriverFilter} /{' '}
+                  {exportStatusFilter.toUpperCase()}
+                </span>
+              </div>
+              <div className="meta-item">
+                <span className="meta-label">Generated On</span>
+                <span className="meta-value">{new Date().toLocaleString('en-IN')}</span>
+              </div>
+            </div>
+
+            <table>
+              <thead>
+                <tr>
+                  <th className="text-center" style={{ width: '4%' }}>#</th>
+                  <th className="text-center" style={{ width: '10%' }}>Date</th>
+                  {exportVehicleTarget === 'ALL' && <th style={{ width: '11%' }}>Vehicle</th>}
+                  <th className="text-center" style={{ width: '7%' }}>Bill</th>
+                  <th style={{ width: '12%' }}>Driver</th>
+                  <th style={{ width: exportVehicleTarget === 'ALL' ? '18%' : '25%' }}>Route / Particulars</th>
+                  <th className="text-right" style={{ width: '11%' }}>KM Range</th>
+                  <th className="text-right" style={{ width: '7%' }}>Run KM</th>
+                  <th className="text-right" style={{ width: '7%' }}>Toll</th>
+                  <th className="text-right" style={{ width: '10%' }}>Total (Rs)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {exportFilteredTrips.map((row, idx) => (
+                  <tr key={row.id}>
+                    <td className="text-center font-mono">{idx + 1}</td>
+                    <td className="text-center font-mono font-bold">{row.date}</td>
+                    {exportVehicleTarget === 'ALL' && (
+                      <td className="font-mono font-bold">{row.vehicleNumber}</td>
+                    )}
+                    <td className="text-center font-mono">{row.billNumber}</td>
+                    <td>{row.driverName}</td>
+                    <td>{row.route}</td>
+                    <td className="text-right font-mono">
+                      {row.startingKm}-{row.closingKm}
+                    </td>
+                    <td className="text-right font-mono font-bold">{row.runningKm}</td>
+                    <td className="text-right font-mono">
+                      {row.tollAmount > 0 ? Math.round(row.tollAmount).toLocaleString('en-IN') : '-'}
+                    </td>
+                    <td className="text-right font-mono font-bold">
+                      Rs.{Math.round(row.totalAmount).toLocaleString('en-IN')}
+                    </td>
+                  </tr>
+                ))}
+                <tr className="totals-row">
+                  <td colSpan={exportVehicleTarget === 'ALL' ? 7 : 6} className="text-right">
+                    TOTAL ({exportSummary.tripCount} TRIPS)
+                  </td>
+                  <td className="text-right font-mono">{exportSummary.totalKm.toLocaleString('en-IN')}</td>
+                  <td className="text-right font-mono">
+                    Rs.{Math.round(exportSummary.totalToll).toLocaleString('en-IN')}
+                  </td>
+                  <td className="text-right font-mono">
+                    Rs.{Math.round(exportSummary.totalRevenue).toLocaleString('en-IN')}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+
+            {exportIncludeCosts && (
+              <div className="summary-box">
+                <div><strong>Total Distance:</strong> {exportSummary.totalKm.toLocaleString('en-IN')} KM across {exportSummary.tripCount} trips</div>
+                <div><strong>Gross Revenue (Freight + Toll):</strong> Rs.{Math.round(exportSummary.totalRevenue).toLocaleString('en-IN')}</div>
+                <div><strong>Fuel Cost:</strong> Rs.{Math.round(exportSummary.fuelCost).toLocaleString('en-IN')} ({exportSummary.fuelLiters.toFixed(2)} L)</div>
+                <div><strong>Maintenance Cost:</strong> Rs.{Math.round(exportSummary.maintCost).toLocaleString('en-IN')} &nbsp;|&nbsp; <strong>Other Expenses:</strong> Rs.{Math.round(exportSummary.expenseCost).toLocaleString('en-IN')}</div>
+                <div><strong>Net Vehicle Profit / Loss:</strong> {exportSummary.netProfit >= 0 ? '+' : '-'}Rs.{Math.round(Math.abs(exportSummary.netProfit)).toLocaleString('en-IN')}</div>
+              </div>
+            )}
+
+            <div className="signature-row">
+              <div className="signature-line">Prepared / Verified By</div>
+              <div className="signature-line">Authorized Signatory</div>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
