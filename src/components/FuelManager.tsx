@@ -1313,10 +1313,10 @@ export function FuelManager() {
   return (
     <div className="space-y-6">
       {/* Top Header: Matching VehicleManager & DriverManager with clear prominent font sizing */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-gray-200 dark:border-zinc-800">
-        <div>
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-2 border-b border-gray-200 dark:border-zinc-800">
+        <div className="min-w-0">
           <h2 className="text-[clamp(1.15rem,2.2vw,1.5rem)] font-extrabold text-gray-900 dark:text-zinc-100 tracking-tight flex items-center gap-2.5">
-            <Fuel className="w-6 h-6 text-amber-600 dark:text-amber-400" />
+            <Fuel className="w-6 h-6 text-amber-600 dark:text-amber-400 shrink-0" />
             <span>Fuel Management</span>
           </h2>
           <p className="text-sm text-gray-500 dark:text-zinc-400 mt-1">
@@ -1324,13 +1324,13 @@ export function FuelManager() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 shrink-0">
           {/* Reorder Cards Toggle Button */}
           <button
             type="button"
             onClick={() => setIsReorderMode((prev) => !prev)}
             title="Toggle card reordering"
-            className={`inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer shrink-0 ${
+            className={`inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer shrink-0 whitespace-nowrap ${
               isReorderMode
                 ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-700 shadow-xs'
                 : 'bg-white dark:bg-zinc-900 text-gray-700 dark:text-zinc-300 border-gray-300 dark:border-zinc-700 hover:bg-gray-50 dark:hover:bg-zinc-800'
@@ -1346,7 +1346,7 @@ export function FuelManager() {
               type="button"
               onClick={handleResetCardOrder}
               title="Reset to default registration order"
-              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-semibold text-gray-500 hover:text-red-600 hover:bg-red-50 dark:text-zinc-400 dark:hover:text-red-400 dark:hover:bg-red-950/40 border border-transparent transition-all cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-semibold text-gray-500 hover:text-red-600 hover:bg-red-50 dark:text-zinc-400 dark:hover:text-red-400 dark:hover:bg-red-950/40 border border-transparent transition-all cursor-pointer shrink-0 whitespace-nowrap"
             >
               <RotateCcw className="w-3 h-3" />
               <span>Reset</span>
@@ -1354,11 +1354,11 @@ export function FuelManager() {
           )}
 
           {/* Search Box */}
-          <div className="relative w-full sm:w-60">
+          <div className="relative w-full sm:w-44 xl:w-52">
             <Search className="w-4 h-4 text-gray-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Search vehicle number..."
+              placeholder="Search vehicle..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-gray-300 dark:border-zinc-700 bg-gray-50/50 dark:bg-zinc-800/50 text-gray-900 dark:text-zinc-100 text-xs sm:text-sm font-medium focus:outline-none focus:border-blue-600 dark:focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 transition-all"
@@ -1378,7 +1378,7 @@ export function FuelManager() {
           <button
             type="button"
             onClick={() => handleOpenStatement('ALL')}
-            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50/70 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 text-xs sm:text-sm font-semibold shadow-2xs transition-all cursor-pointer shrink-0"
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50/70 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 text-xs sm:text-sm font-semibold shadow-2xs transition-all cursor-pointer shrink-0 whitespace-nowrap"
           >
             <Printer className="w-4 h-4" />
             <span>Export Statement (PDF)</span>
@@ -1388,7 +1388,7 @@ export function FuelManager() {
           <button
             type="button"
             onClick={() => handleOpenAddModal()}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold shadow-xs transition-all cursor-pointer shrink-0"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold shadow-xs transition-all cursor-pointer shrink-0 whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
             <span>Add Fuel Entry</span>
