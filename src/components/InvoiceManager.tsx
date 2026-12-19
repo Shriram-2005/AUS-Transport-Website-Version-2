@@ -1080,7 +1080,10 @@ export function InvoiceManager() {
   // Core save function: handles both manual and silent 5s background auto-save
   const saveBillAsync = useCallback(
     async (billToSave: BillData, isSilent: boolean = false) => {
-      if (!billToSave || !billToSave.billNumber) return;
+      if (!billToSave || !billToSave.billNumber) {
+        notifySaveStatus('saved');
+        return;
+      }
       isSavingRef.current = true;
       if (!isSilent) {
         setSaving(true);
@@ -1207,6 +1210,10 @@ export function InvoiceManager() {
   // Listen for manual save and module refresh events from DashboardHeader
   useEffect(() => {
     const handleManualSave = () => {
+      if (view !== 'editor' || !isDirtyRef.current || !currentBillRef.current?.billNumber) {
+        notifySaveStatus('saved');
+        return;
+      }
       saveBillAsync(currentBillRef.current, false);
     };
 
@@ -1224,7 +1231,7 @@ export function InvoiceManager() {
       window.removeEventListener(TRIGGER_MANUAL_SAVE_EVENT, handleManualSave);
       window.removeEventListener(REFRESH_MODULE_EVENT as any, handleRefresh);
     };
-  }, [saveBillAsync, fetchInvoices]);
+  }, [saveBillAsync, fetchInvoices, view]);
 
   // Close menus on outside click
   useEffect(() => {

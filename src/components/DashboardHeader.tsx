@@ -152,8 +152,15 @@ export function DashboardHeader({
 
   // Handle manual save click
   const handleManualSaveClick = () => {
+    if (activeTab !== 'invoices' || saveStatus === 'saved') {
+      setSaveStatus('saved');
+      return;
+    }
     setSaveStatus('saving');
     triggerManualSave();
+    setTimeout(() => {
+      setSaveStatus((prev) => (prev === 'saving' ? 'saved' : prev));
+    }, 5000);
   };
 
   return (
