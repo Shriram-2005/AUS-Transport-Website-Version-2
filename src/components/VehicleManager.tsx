@@ -793,12 +793,59 @@ export function VehicleManager() {
                             <span>Update Current KM</span>
                           </button>
 
+                          {/* Sync KM from Latest Invoice Option */}
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const regUpper = vehicle.registrationNumber.trim().toUpperCase();
+                              let maxClosing = 0;
+                              bills.forEach((b) => {
+                                if ((b.vehicleNumber || '').trim().toUpperCase() !== regUpper) return;
+                                (b.trips || []).slice(0, b.visibleTrips || 1).forEach((t) => {
+                                  if (t.enabled === false) return;
+                                  const c = Number(t.closingKm) || 0;
+                                  if (c > maxClosing) maxClosing = c;
+                                });
+                              });
+                              updateStoredVehicle(vehicle.id, { currentKm: maxClosing });
+                              setVehicles((prev) =>
+                                prev.map((v) => (v.id === vehicle.id ? { ...v, currentKm: maxClosing } : v))
+                              );
+                              setActiveMenuId(null);
+                              try {
+                                const supabase = createClient();
+                                await supabase
+                                  .from('vehicles')
+                                  .update({ current_km: maxClosing, updated_at: new Date().toISOString() })
+                                  .eq('registration_number', vehicle.registrationNumber);
+                              } catch (err) {
+                                console.error('Error syncing vehicle km in Supabase:', err);
+                              }
+                            }}
+                            className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-lg transition-colors cursor-pointer text-left"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>Sync KM from Invoices</span>
+                          </button>
+
                           {/* Reset KM Option */}
                           <button
                             type="button"
-                            onClick={() => {
+                            onClick={async () => {
                               updateStoredVehicle(vehicle.id, { currentKm: 0 });
+                              setVehicles((prev) =>
+                                prev.map((v) => (v.id === vehicle.id ? { ...v, currentKm: 0 } : v))
+                              );
                               setActiveMenuId(null);
+                              try {
+                                const supabase = createClient();
+                                await supabase
+                                  .from('vehicles')
+                                  .update({ current_km: 0, updated_at: new Date().toISOString() })
+                                  .eq('registration_number', vehicle.registrationNumber);
+                              } catch (err) {
+                                console.error('Error resetting vehicle km in Supabase:', err);
+                              }
                             }}
                             className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 rounded-lg transition-colors cursor-pointer text-left"
                           >
@@ -952,6 +999,7 @@ export function VehicleManager() {
                   required
                   placeholder="e.g. 372353"
                   value={formCurrentKm}
+                  onWheel={(e) => e.currentTarget.blur()}
                   onChange={(e) => setFormCurrentKm(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-gray-900 dark:text-zinc-100 font-mono text-sm font-bold focus:outline-none focus:border-blue-600 dark:focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all"
                 />
@@ -1019,6 +1067,7 @@ export function VehicleManager() {
                   type="number"
                   required
                   value={formCurrentKm}
+                  onWheel={(e) => e.currentTarget.blur()}
                   onChange={(e) => setFormCurrentKm(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-gray-900 dark:text-zinc-100 font-mono text-sm font-bold focus:outline-none focus:border-blue-600 dark:focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all"
                 />
@@ -1084,6 +1133,7 @@ export function VehicleManager() {
                   required
                   placeholder="Enter odometer reading"
                   value={quickKmValue}
+                  onWheel={(e) => e.currentTarget.blur()}
                   onChange={(e) => setQuickKmValue(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-blue-300 dark:border-blue-700 bg-white dark:bg-zinc-800 text-gray-900 dark:text-zinc-100 font-mono text-base font-bold text-center focus:outline-none focus:border-blue-600 dark:focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all"
                 />

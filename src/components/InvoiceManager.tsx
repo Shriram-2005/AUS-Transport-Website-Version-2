@@ -2024,9 +2024,6 @@ export function InvoiceManager() {
       if (updates.closingKm !== undefined) {
         const parsedClosing = parseFloat(String(updates.closingKm)) || 0;
         mergedTrip.closingKm = parsedClosing;
-        if (prev.vehicleNumber && parsedClosing > 0) {
-          updateVehicleKmFromBill(prev.vehicleNumber, parsedClosing);
-        }
       }
       if (updates.rate !== undefined) {
         mergedTrip.rate = parseFloat(String(updates.rate)) || 0;
