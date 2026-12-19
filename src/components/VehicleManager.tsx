@@ -793,7 +793,7 @@ export function VehicleManager() {
                             <span>Update Current KM</span>
                           </button>
 
-                          {/* Sync KM from Latest Invoice Option */}
+                          {/* Sync Max Closing KM across all Invoices */}
                           <button
                             type="button"
                             onClick={async () => {
@@ -801,7 +801,10 @@ export function VehicleManager() {
                               let maxClosing = 0;
                               bills.forEach((b) => {
                                 if ((b.vehicleNumber || '').trim().toUpperCase() !== regUpper) return;
-                                (b.trips || []).slice(0, b.visibleTrips || 1).forEach((t) => {
+                                const tripsList = b.visibleTrips
+                                  ? (b.trips || []).slice(0, b.visibleTrips)
+                                  : (b.trips || []);
+                                tripsList.forEach((t) => {
                                   if (t.enabled === false) return;
                                   const c = Number(t.closingKm) || 0;
                                   if (c > maxClosing) maxClosing = c;
@@ -825,7 +828,7 @@ export function VehicleManager() {
                             className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-lg transition-colors cursor-pointer text-left"
                           >
                             <RotateCcw className="w-3.5 h-3.5" />
-                            <span>Sync KM from Invoices</span>
+                            <span>Sync Max Closing KM</span>
                           </button>
 
                           {/* Reset KM Option */}
