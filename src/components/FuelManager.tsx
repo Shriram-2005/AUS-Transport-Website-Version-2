@@ -929,7 +929,8 @@ export function FuelManager() {
   // Statement filtered entries for PDF print
   const statementFilteredEntries = useMemo(() => {
     if (!statementVehicle) return [];
-    return filterFuelEntries(fuelEntries, statementVehicle, statementFromDate, statementToDate);
+    const targetVehicle = statementVehicle === 'ALL' ? '' : statementVehicle;
+    return filterFuelEntries(fuelEntries, targetVehicle, statementFromDate, statementToDate);
   }, [fuelEntries, statementVehicle, statementFromDate, statementToDate]);
 
   const statementStats = useMemo(() => {
@@ -983,7 +984,7 @@ export function FuelManager() {
 <html>
   <head>
     <meta charset="utf-8">
-    <title>Fuel Statement - ${statementVehicle}</title>
+    <title>Fuel Statement - ${statementVehicle === 'ALL' ? 'All Vehicles Combined' : statementVehicle}</title>
     <style>
       @page {
         size: A4 portrait;
@@ -1372,6 +1373,16 @@ export function FuelManager() {
               </button>
             )}
           </div>
+
+          {/* Export Combined / Separate Statement Button */}
+          <button
+            type="button"
+            onClick={() => handleOpenStatement('ALL')}
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50/70 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 text-xs sm:text-sm font-semibold shadow-2xs transition-all cursor-pointer shrink-0"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Export Statement (PDF)</span>
+          </button>
 
           {/* Add Fuel Entry Button */}
           <button
@@ -2404,7 +2415,9 @@ export function FuelManager() {
                     Generate Fuel Statement
                   </h3>
                   <p className="text-xs text-gray-500 dark:text-zinc-400">
-                    Export printable PDF fuel report for {statementVehicle}
+                    {statementVehicle === 'ALL'
+                      ? 'Export combined PDF fuel report for all vehicles'
+                      : `Export printable PDF fuel report for ${statementVehicle}`}
                   </p>
                 </div>
               </div>
@@ -2418,6 +2431,27 @@ export function FuelManager() {
             </div>
 
             <div className="space-y-4">
+              {/* Export Mode: Combined (All Vehicles) vs Separate Vehicle */}
+              <div>
+                <label className="text-xs font-bold text-gray-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5 block">
+                  Vehicles to Export
+                </label>
+                <StyledSelectDropdown
+                  title="Select Vehicle Scope"
+                  value={statementVehicle}
+                  defaultValue="ALL"
+                  onChange={(val) => setStatementVehicle(val)}
+                  icon={<Truck className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />}
+                  buttonClassName="w-full justify-between"
+                  options={[
+                    { value: 'ALL', label: `All Vehicles Combined (${vehicles.length})` },
+                    ...vehicles.map((v) => ({
+                      value: v.registrationNumber,
+                      label: `${v.registrationNumber} (Separate)`,
+                    })),
+                  ]}
+                />
+              </div>
               {/* Quick Date Presets */}
               <div className="flex items-center gap-2">
                 <span className="text-xs font-semibold text-gray-500 dark:text-zinc-400">Preset:</span>
@@ -2665,13 +2699,19 @@ export function FuelManager() {
         <div id="aus_fuel_statement_print_root" className="statement-container">
           <div className="header-title">
             <div className="company-name">AUS TRANSPORT</div>
-            <div className="report-title">VEHICLE FUEL CONSUMPTION STATEMENT</div>
+            <div className="report-title">
+              {statementVehicle === 'ALL'
+                ? 'COMBINED FLEET FUEL CONSUMPTION STATEMENT'
+                : 'VEHICLE FUEL CONSUMPTION STATEMENT'}
+            </div>
           </div>
 
           <div className="meta-grid">
             <div className="meta-item">
               <span className="meta-label">Vehicle Registration No</span>
-              <span className="meta-value">{statementVehicle}</span>
+              <span className="meta-value">
+                {statementVehicle === 'ALL' ? `All Vehicles (${vehicles.length})` : statementVehicle}
+              </span>
             </div>
             <div className="meta-item">
               <span className="meta-label">Report Period</span>
@@ -2689,13 +2729,14 @@ export function FuelManager() {
             <thead>
               <tr>
                 <th className="text-center" style={{ width: '5%' }}>S.No</th>
-                <th className="text-center" style={{ width: '13%' }}>Date</th>
-                <th style={{ width: '15%' }}>Bill #</th>
-                <th style={{ width: '17%' }}>Bunk Station</th>
-                <th className="text-center" style={{ width: '12%' }}>Fuel</th>
-                <th className="text-right" style={{ width: '12%' }}>Liters (L)</th>
-                <th className="text-right" style={{ width: '12%' }}>Rate (Rs/L)</th>
-                <th className="text-right" style={{ width: '14%' }}>Amount (Rs)</th>
+                <th className="text-center" style={{ width: '12%' }}>Date</th>
+                {statementVehicle === 'ALL' && <th style={{ width: '14%' }}>Vehicle</th>}
+                <th style={{ width: statementVehicle === 'ALL' ? '12%' : '15%' }}>Bill #</th>
+                <th style={{ width: statementVehicle === 'ALL' ? '15%' : '17%' }}>Bunk Station</th>
+                <th className="text-center" style={{ width: '10%' }}>Fuel</th>
+                <th className="text-right" style={{ width: '10%' }}>Liters (L)</th>
+                <th className="text-right" style={{ width: '10%' }}>Rate (Rs/L)</th>
+                <th className="text-right" style={{ width: '12%' }}>Amount (Rs)</th>
               </tr>
             </thead>
             <tbody>
@@ -2703,6 +2744,9 @@ export function FuelManager() {
                 <tr key={entry.id}>
                   <td className="text-center font-mono">{idx + 1}</td>
                   <td className="text-center font-mono font-bold">{entry.date}</td>
+                  {statementVehicle === 'ALL' && (
+                    <td className="font-mono font-bold">{entry.vehicleNumber}</td>
+                  )}
                   <td className="font-mono">{entry.billNumber || '-'}</td>
                   <td>{entry.bunkName || '-'}</td>
                   <td className="text-center">
@@ -2720,7 +2764,7 @@ export function FuelManager() {
             </tbody>
             <tfoot>
               <tr className="totals-row">
-                <td colSpan={5} className="font-bold text-right" style={{ textTransform: 'uppercase' }}>
+                <td colSpan={statementVehicle === 'ALL' ? 6 : 5} className="font-bold text-right" style={{ textTransform: 'uppercase' }}>
                   Grand Total
                 </td>
                 <td className="text-right font-mono font-bold">{statementStats.totalLiters.toFixed(2)} L</td>
@@ -2731,6 +2775,27 @@ export function FuelManager() {
               </tr>
             </tfoot>
           </table>
+
+          {statementVehicle === 'ALL' && statementFilteredEntries.length > 0 && (
+            <div className="summary-box" style={{ marginBottom: '10px' }}>
+              <div style={{ fontWeight: 700, marginBottom: '4px' }}>Vehicle-wise Breakdown:</div>
+              {Object.entries(
+                statementFilteredEntries.reduce((acc, e) => {
+                  const v = e.vehicleNumber || 'Unknown';
+                  if (!acc[v]) acc[v] = { liters: 0, amount: 0, count: 0 };
+                  acc[v].liters += Number(e.liters) || 0;
+                  acc[v].amount += Number(e.totalAmount) || 0;
+                  acc[v].count += 1;
+                  return acc;
+                }, {} as Record<string, { liters: number; amount: number; count: number }>)
+              ).map(([veh, d]) => (
+                <div key={veh} style={{ display: 'flex', justifyContent: 'space-between', fontFamily: 'monospace', fontSize: '10px' }}>
+                  <span><strong>{veh}</strong> ({d.count} bills)</span>
+                  <span>{d.liters.toFixed(2)} L &nbsp;|&nbsp; Rs.{d.amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                </div>
+              ))}
+            </div>
+          )}
 
           <div className="summary-box">
             <span><strong>Amount in Words: </strong></span>
